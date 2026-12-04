@@ -172,6 +172,7 @@ final class DataStore {
 
     // MARK: - Submissions
 
+    @discardableResult
     func submitEvent(
         title: String,
         host: String,
@@ -182,9 +183,9 @@ final class DataStore {
         description: String,
         userId: String,
         tags: [String]
-    ) async throws {
+    ) async throws -> String? {
         let client = try requireClient()
-        try await client.create(in: "events", fields: [
+        let created = try await client.create(in: "events", fields: [
             "title": .string(title),
             "host": .string(host),
             "hostUserId": .string(hostUserId),
@@ -200,6 +201,8 @@ final class DataStore {
             "createdBy": .string(userId),
             "createdAt": .timestamp(Date()),
         ])
+        // The id is the event's invite link — see `InviteLink`.
+        return created?.id
     }
 
     func submitMemory(title: String, author: String, text: String, userId: String) async throws {

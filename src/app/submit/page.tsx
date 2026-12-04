@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ConfigNotice } from "@/components/ConfigNotice";
 import { AttributionField } from "@/components/AttributionField";
 import { TagPicker } from "@/components/TagChips";
+import { ShareInviteButton } from "@/components/ShareInviteButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/lib/toast-store";
 import { submitEvent, subscribeGroups } from "@/lib/firebase/data";
@@ -20,6 +21,10 @@ export default function SubmitPage() {
   const { user, loading, configured } = useAuth();
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  // The event just submitted, so its invite link can be shared straight away.
+  const [created, setCreated] = useState<{ id: string; title: string } | null>(
+    null,
+  );
   const [groups, setGroups] = useState<AudienceGroup[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [hostedByOther, setHostedByOther] = useState(false);
@@ -75,12 +80,14 @@ export default function SubmitPage() {
       return;
     }
 
+    const title = String(fd.get("title") || "").trim();
     setSaving(true);
+    setCreated(null);
     setStatus("Sending…");
     toast.info("Submitting event…");
     try {
-      await submitEvent({
-        title: String(fd.get("title") || "").trim(),
+      const id = await submitEvent({
+        title,
         host,
         hostUserId,
         date: String(fd.get("date") || "").trim(),
@@ -90,6 +97,7 @@ export default function SubmitPage() {
         userId: user.uid,
         tags: safeTags,
       });
+      setCreated({ id, title });
       form.reset();
       setTags([]);
       setHostedByOther(false);
@@ -249,6 +257,17 @@ export default function SubmitPage() {
               Send Submission
             </button>
             {status && <p className="mt-3 text-sm text-muted">{status}</p>}
+            {created && (
+              <div className="mt-4 rounded-md bg-surface-2 p-4">
+                <p className="mb-3 text-sm text-ink">
+                  <strong>{created.title}</strong> has its own invite link.
+                  Text it to people now — it opens for them as soon as the
+                  event is approved, and they can sign up right from the
+                  message.
+                </p>
+                <ShareInviteButton event={created} label="Share invite link" />
+              </div>
+            )}
           </form>
 
           <MyEvents groups={groups} />

@@ -22,6 +22,13 @@ struct SubmitEventView: View {
     @State private var isSaving = false
     @State private var statusMessage = ""
     @State private var editingEvent: MeetupEvent?
+    /// The event just submitted, so its invite link can be shared right away.
+    @State private var createdInvite: CreatedInvite?
+
+    private struct CreatedInvite {
+        let title: String
+        let url: URL
+    }
 
     private var myGroups: [AudienceGroup] {
         Audience.groups(data.groups, for: session.email)
@@ -168,6 +175,26 @@ struct SubmitEventView: View {
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if let createdInvite {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("**\(createdInvite.title)** has its own invite link. Text it to people now — it opens for them as soon as the event is approved, and they can sign up right from the message.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ShareLink(
+                        item: createdInvite.url,
+                        subject: Text("You're invited: \(createdInvite.title)")
+                    ) {
+                        Label("Share invite link", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(SecondaryButtonStyle(tint: Theme.blue))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Theme.surface2)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium, style: .continuous))
+            }
         }
         .cardSurface()
     }
@@ -181,12 +208,14 @@ struct SubmitEventView: View {
         let safeTags = tags.filter { allowed.contains($0) }
 
         isSaving = true
+        createdInvite = nil
         statusMessage = "Sending…"
         defer { isSaving = false }
 
+        let submittedTitle = title.trimmingCharacters(in: .whitespaces)
         do {
-            try await data.submitEvent(
-                title: title.trimmingCharacters(in: .whitespaces),
+            let newId = try await data.submitEvent(
+                title: submittedTitle,
                 host: resolvedHost,
                 hostUserId: hostedByOther ? otherHostUserId : uid,
                 date: EventDates.iso(from: date),
@@ -196,6 +225,9 @@ struct SubmitEventView: View {
                 userId: uid,
                 tags: safeTags
             )
+            if let newId, let url = InviteLink.url(forEventId: newId) {
+                createdInvite = CreatedInvite(title: submittedTitle, url: url)
+            }
             title = ""
             location = ""
             details = ""
@@ -325,8 +357,16 @@ private struct MyEventsSection: View {
 
             TagChipsView(tags: event.tags, labels: Audience.nameMap(data.groups))
 
-            Button("Edit") { onEdit(event) }
-                .buttonStyle(SecondaryButtonStyle())
+            HStack(spacing: 10) {
+                Button("Edit") { onEdit(event) }
+                    .buttonStyle(SecondaryButtonStyle())
+                if let url = InviteLink.url(forEventId: event.id) {
+                    ShareLink(item: url, subject: Text("You're invited: \(event.title)")) {
+                        Label("Invite", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(SecondaryButtonStyle(tint: Theme.blue))
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface()

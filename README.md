@@ -24,6 +24,7 @@ Progressive Web App rewrite of the Midland Meetups bulletin board.
 | Edit your own events | Submitter and tagged host edit from `/submit` or the event dialog; admins edit any event from `/admin` → Events |
 | Sign-in | Firebase Auth — Email/Password |
 | Report content or a user | Firestore `reports` — a Report action on every event, story and profile, plus `/report` (web) and More → Report (iOS) |
+| Invite links | `/invite/<eventId>` — one per event, shared from the event, `/submit` or the iOS app. Opens the **App Clip** on an iPhone, the app if it's installed, and this web page on Android/desktop; a guest signs up and RSVPs in one form (§11) |
 | Admin queue | `/admin` — approve/reject + edit any event end to end, and work the report queue (bootstrap UID and/or admin claim) |
 | PWA install | Web App Manifest + service worker via next-pwa |
 | Event reminders | FCM tokens + Next.js `/api/cron/reminders` (Vercel Cron or any external cron) |
@@ -257,7 +258,13 @@ If env keys are missing, pages show a **Connect Firebase** notice instead of cra
 `ios/` is a native SwiftUI app for the same Firestore project — not a web view. It
 shares no code with the Next.js app; the domain types, audience rules, and date
 helpers are ported to Swift, and the design tokens from `globals.css` are ported to
-`ios/MidlandMeetups/Design/Theme.swift`.
+`ios/Shared/Design/Theme.swift`.
+
+The project has two targets: **MidlandMeetups** (the app) and **MidlandMeetupsClip**
+(the App Clip that invite links open — §11). `ios/Shared/` is compiled into both —
+networking, models, session, theme; `ios/MidlandMeetups/` and
+`ios/MidlandMeetupsClip/` are each target's own screens. Keep `Shared/` lean:
+everything in it counts against the App Clip's size limit.
 
 **Why REST instead of the Firebase iOS SDK.** That SDK needs a
 `GoogleService-Info.plist` from an *iOS* app registered in the Firebase console;
@@ -273,7 +280,7 @@ dependencies, no CocoaPods, no SwiftPM.
 ```
 
 That reads `.env.local` (it finds the main checkout automatically when you're in a
-git worktree) and writes `ios/MidlandMeetups/Config/Firebase.plist`, which is
+git worktree) and writes `ios/Shared/Config/Firebase.plist`, which is
 gitignored just like `.env.local`. Without it the app shows the same **Connect
 Firebase** notice the web app does. Then open `ios/MidlandMeetups.xcodeproj` and run,
 or from the command line:
@@ -311,6 +318,73 @@ pull-to-refresh.
 - **Admin email → uid linking is web-only.** That path calls a `firebase-admin`
   Next.js route, and the app has no server. Squad ownership in `firestore.rules` is
   matched by email, so admin editing works regardless.
+
+---
+
+## 11. Invite links & the App Clip
+
+Every event has one invite link: `https://<your-site>/invite/<eventId>`. The
+**Invite people** button (event dialog, `/submit`, and the iOS event screen) puts
+it in the share sheet. What happens when someone taps it in a message:
+
+| Their device | What opens |
+|---|---|
+| iPhone, app not installed | The **App Clip** — a card slides up over Messages/Safari with the event and a three-field "I'm going" form. No App Store trip. |
+| iPhone, app installed | The app, straight to that event (universal link). |
+| Android, desktop, anything else | The `/invite/<eventId>` web page, with the same form. Nothing to configure — it's just a URL. |
+
+There is **one** App Clip, not one per event — Apple ships an App Clip as part of
+the app, and it reads the event id out of whichever link launched it. So creating
+an event needs no extra step: the link exists the moment the event does.
+
+**Approval still applies.** A link to an event that hasn't been approved shows
+"This invite isn't live yet" to everyone except its host, and starts working the
+moment an organizer approves it. An invite link is also the one way to see an
+audience-tagged event without being in the group — being sent the link is the
+invitation.
+
+### One-time setup
+
+None of this works until the site and the app are told about each other.
+
+1. **Set the domain.** In Xcode: project → Build Settings → `INVITE_DOMAIN` →
+   your production host, no scheme (e.g. `meetups.example.com`). It's defined once
+   at the project level and feeds both targets' associated domains and the links
+   the app shares. It ships as the placeholder `midlandmeetups.example`.
+2. **Deploy the web app** to that domain. Check that
+   `https://<domain>/.well-known/apple-app-site-association` returns JSON listing
+   `6X7Z8YT87M.com.midlandmeetups.app.Clip`. (If you fork under another team or
+   bundle id, set `APPLE_TEAM_ID` / `IOS_BUNDLE_ID` on the host.)
+3. **Register the App Clip.** Opening the project with automatic signing creates
+   the `com.midlandmeetups.app.Clip` identifier and enables Associated Domains on
+   both identifiers. Archive the **MidlandMeetups** scheme — the clip is embedded
+   in it — and upload.
+4. **App Store Connect** → your app version → **App Clip**: add the header image
+   (1800×1200), subtitle and action ("Open"). That's the *default App Clip
+   experience*, and it's what Messages and Safari show for invite links. An
+   advanced experience is only needed for QR/NFC codes.
+5. **After the app is live**, set `NEXT_PUBLIC_IOS_APP_STORE_ID` (the numeric id
+   from the App Store URL) on the web host. The invite page's
+   `apple-itunes-app` tag then names the app as well as the clip.
+
+App Clips only launch from links once the app version containing them is
+**approved and released** (or via TestFlight's App Clip invocation list). Until
+then every iPhone gets the web page, which works on its own.
+
+### Testing without shipping
+
+- **Simulator / device from Xcode:** run the **MidlandMeetupsClip** scheme. Its
+  `_XCAppClipURL` environment variable (Edit Scheme → Run → Arguments) is the
+  link it pretends to have been opened with — put a real event id in it.
+- **On a device:** Settings → Developer → Local Experiences → register your
+  invite URL prefix with the clip's bundle id, then open a link from Messages.
+- **Web:** just open `/invite/<eventId>` in a phone-sized browser window.
+
+A guest who signs up in the clip and later installs the app should stay signed
+in: the session lives in the keychain under a service name both targets share,
+and iOS (15.4+) hands an App Clip's keychain items to its app on install. That
+hand-off can only be exercised with a TestFlight or App Store build, so confirm
+it there.
 
 ---
 
