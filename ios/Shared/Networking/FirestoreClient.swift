@@ -138,6 +138,21 @@ struct FirestoreClient {
         }
     }
 
+    /// Reads one document. Nil when it doesn't exist; throws when the rules
+    /// refuse the read (403), which callers may want to tell apart.
+    func get(_ collection: String, _ documentId: String) async throws -> FirestoreDocument? {
+        do {
+            let data = try await send(
+                method: "GET",
+                url: try url(path: "\(documentsBase)/\(collection)/\(documentId)"),
+                body: nil
+            )
+            return FirestoreDocument(json: try JSONSerialization.jsonObject(with: data))
+        } catch let error as FirebaseError where error.status == 404 {
+            return nil
+        }
+    }
+
     /// Lists a whole collection, following `nextPageToken` to completion.
     func list(_ collection: String) async throws -> [FirestoreDocument] {
         var results: [FirestoreDocument] = []

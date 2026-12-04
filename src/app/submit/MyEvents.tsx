@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyNote } from "@/components/EmptyNote";
 import { EventEditModal } from "@/components/EventEditModal";
 import { Icons, PencilIcon } from "@/components/Icons";
+import { ShareInviteButton } from "@/components/ShareInviteButton";
 import { StatusPill } from "@/components/StatusPill";
 import { TagChips } from "@/components/TagChips";
 import { useAuth } from "@/contexts/AuthContext";
@@ -61,14 +62,17 @@ function EventRow({
         )}
       </div>
 
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
-        onClick={() => onEdit(event)}
-      >
-        <PencilIcon className="h-4 w-4" />
-        Edit
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <ShareInviteButton event={event} label="Invite" />
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onEdit(event)}
+        >
+          <PencilIcon className="h-4 w-4" />
+          Edit
+        </button>
+      </div>
     </article>
   );
 }

@@ -23,6 +23,16 @@ const nextConfig: NextConfig = {
     "jose",
     "jwks-rsa",
   ],
+  // Apple fetches this exact extensionless path to pair the site with the iOS
+  // app and its App Clip; the JSON itself comes from a route handler.
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/apple-app-site-association",
+        destination: "/api/aasa",
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

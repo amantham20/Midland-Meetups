@@ -92,6 +92,15 @@ struct EventDetailView: View {
                 }
             }
 
+            // The invite link: opens as an App Clip in Messages on an iPhone
+            // without the app, and as a web page on Android.
+            if let url = InviteLink.url(forEventId: event.id) {
+                ShareLink(item: url, subject: Text("You're invited: \(event.title)")) {
+                    Label("Invite people", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(SecondaryButtonStyle(tint: Theme.blue))
+            }
+
             rsvpCard
 
             HStack {
