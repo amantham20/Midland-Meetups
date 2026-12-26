@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Generates ios/MidlandMeetups/Config/Firebase.plist from .env.local.
+# Generates ios/Shared/Config/Firebase.plist from .env.local.
 #
 # The iOS app reads the same NEXT_PUBLIC_FIREBASE_* credentials the web client
 # uses. The plist is gitignored for the same reason .env.local is — run this once
@@ -12,7 +12,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-OUT="$ROOT/ios/MidlandMeetups/Config/Firebase.plist"
+# Under Shared/ so both the app and the App Clip bundle it.
+OUT="$ROOT/ios/Shared/Config/Firebase.plist"
+# Where it lived before the App Clip existed. Two copies in one target is a
+# "multiple commands produce Firebase.plist" build error, so drop the old one.
+rm -f "$ROOT/ios/MidlandMeetups/Config/Firebase.plist"
 
 find_env_file() {
   if [ "$#" -ge 1 ] && [ -n "$1" ]; then

@@ -15,6 +15,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { EventEditModal } from "./EventEditModal";
 import { Icons, PencilIcon } from "./Icons";
 import { ReportDialog } from "./ReportDialog";
+import { ShareInviteButton } from "./ShareInviteButton";
 import { StatusPill } from "./StatusPill";
 
 function EventModalBody({
@@ -169,6 +170,7 @@ function EventModalBody({
           >
             Add to Google Calendar
           </a>
+          <ShareInviteButton event={event} />
           {canEdit && (
             <button
               type="button"
