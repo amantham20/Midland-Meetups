@@ -24,16 +24,22 @@ import {
   fetchAllForAdmin,
   isAdminClaimEndpointConfigured,
   linkUserIdsForSquadEmails,
-  rejectDocument,
+  purgeDocument,
   requestAdminClaim,
+  restoreDocument,
   saveGroup,
+  setContentPublished,
   setReportStatus,
+  softDeleteDocument,
   adminUpdateSquadMember,
+  type ModeratedCollection,
 } from "@/lib/firebase/data";
 import { normalizeEmail } from "@/lib/audience";
 import {
   REPORT_TARGET_COLLECTION,
+  contentState,
   type AudienceGroup,
+  type ContentState,
   type MeetupEvent,
   type Memory,
   type Report,
@@ -43,10 +49,11 @@ import { ReviewPanel } from "./ReviewPanel";
 import { SquadPanel, draftFromMember, type SquadDraft } from "./SquadPanel";
 import { GroupsPanel } from "./GroupsPanel";
 import { EventsPanel } from "./EventsPanel";
+import { LorePanel } from "./LorePanel";
 import { ReportsPanel } from "./ReportsPanel";
 import { StatTile } from "./ui";
 
-type Tab = "review" | "reports" | "squad" | "groups" | "events";
+type Tab = "review" | "reports" | "squad" | "groups" | "events" | "lore";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "review", label: "Review" },
@@ -54,6 +61,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "squad", label: "Squad" },
   { id: "groups", label: "Groups" },
   { id: "events", label: "Events" },
+  { id: "lore", label: "Lore" },
 ];
 
 /** Firestore rejected the read/write outright — not a network or index problem. */
@@ -170,23 +178,34 @@ export default function AdminPage() {
     };
   }, [isAdmin, hasAdminClaim]);
 
+  // Something an organizer took down or deleted is not waiting on a decision —
+  // it already got one. Keeping both out of the review queue is what stops them
+  // reading like fresh submissions another organizer should approve.
   const pendingEvents = useMemo(
-    () => events.filter((e) => !e.approved),
+    () => events.filter((e) => !e.approved && !e.hidden && !e.deleted),
     [events],
   );
   const pendingMemories = useMemo(
-    () => memories.filter((m) => !m.approved),
+    () => memories.filter((m) => !m.approved && !m.hidden && !m.deleted),
     [memories],
   );
-  const pendingSquad = useMemo(() => squad.filter((s) => !s.approved), [squad]);
+  const pendingSquad = useMemo(
+    () => squad.filter((s) => !s.approved && !s.hidden && !s.deleted),
+    [squad],
+  );
   const approvedEvents = useMemo(
     () => events.filter((e) => e.approved),
     [events],
   );
-  /** Every event, pending included — the Events tab edits all of them. */
+  /** Every event, pending and hidden included — the Events tab edits all of them. */
   const eventsByDate = useMemo(
     () => [...events].sort((a, b) => a.date.localeCompare(b.date)),
     [events],
+  );
+  /** Every story, newest first — the Lore tab publishes, hides and deletes. */
+  const memoriesByDate = useMemo(
+    () => [...memories].sort((a, b) => b.date.localeCompare(a.date)),
+    [memories],
   );
   const pendingTotal =
     pendingEvents.length + pendingMemories.length + pendingSquad.length;
@@ -195,16 +214,17 @@ export default function AdminPage() {
     [reports],
   );
   /**
-   * Every document a report can point at. A report keeps working after its
-   * target is deleted — this is what tells the panel to stop offering to
-   * delete something that's already gone.
+   * Every document a report can point at, mapped to the state it's in. A report
+   * outlives its target: a missing id means the content was purged, so the
+   * panel stops offering to act on it, while "deleted" and "hidden" tell an
+   * organizer the takedown already happened.
    */
-  const liveTargetIds = useMemo(
+  const targetState = useMemo(
     () =>
-      new Set([
-        ...events.map((e) => e.id),
-        ...memories.map((m) => m.id),
-        ...squad.map((s) => s.id),
+      new Map<string, ContentState>([
+        ...events.map((e) => [e.id, contentState(e)] as const),
+        ...memories.map((m) => [m.id, contentState(m)] as const),
+        ...squad.map((s) => [s.id, contentState(s)] as const),
       ]),
     [events, memories, squad],
   );
@@ -254,20 +274,139 @@ export default function AdminPage() {
     }
   }
 
-  async function reject(
-    collectionName: "events" | "memories" | "squad",
-    id: string,
-  ) {
-    if (!window.confirm("Reject and delete this submission?")) return;
+  async function reject(collectionName: ModeratedCollection, id: string) {
+    if (
+      !window.confirm(
+        "Reject this submission? It comes off the queue and stays out of sight — you can find it under Deleted.",
+      )
+    )
+      return;
     setBusyId(id);
     try {
-      await rejectDocument(collectionName, id);
+      await softDeleteDocument(collectionName, id);
       await load();
-      toast.success("Rejected and removed.");
+      toast.success("Rejected — moved to Deleted.");
     } catch (err) {
       console.error(err);
       if (isPermissionDenied(err)) setAccessDenied(true);
       const msg = "Reject failed. Check admin access and Firestore rules.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * Take something off the board for every member, or put it back. Hiding is
+   * the reversible half of moderation — the document stays, so a mistake costs
+   * one click and an open report keeps its evidence.
+   */
+  async function setPublished(
+    collectionName: ModeratedCollection,
+    id: string,
+    published: boolean,
+    label: string,
+  ) {
+    if (
+      !published &&
+      !window.confirm(
+        `Hide “${label}”? It disappears for every member until you publish it again.`,
+      )
+    )
+      return;
+    setBusyId(id);
+    try {
+      await setContentPublished(collectionName, id, published);
+      await load();
+      toast.success(
+        published ? "Published — it's back on the board." : "Hidden from everyone.",
+      );
+    } catch (err) {
+      console.error(err);
+      if (isPermissionDenied(err)) setAccessDenied(true);
+      const msg = published
+        ? "Couldn't publish that."
+        : "Couldn't hide that. Check admin access and Firestore rules.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * Delete from the Events or Lore tab. A soft delete: it's gone for every
+   * member the moment this lands, but the document survives under Deleted, so
+   * the click is recoverable and nothing is destroyed by accident.
+   */
+  async function removeContent(
+    collectionName: ModeratedCollection,
+    id: string,
+    label: string,
+  ) {
+    if (
+      !window.confirm(
+        `Delete “${label}”? It disappears for every member right away. The copy stays under Deleted until you purge it.`,
+      )
+    )
+      return;
+    setBusyId(id);
+    try {
+      await softDeleteDocument(collectionName, id);
+      await load();
+      toast.success("Deleted — gone for everyone, recoverable under Deleted.");
+    } catch (err) {
+      console.error(err);
+      if (isPermissionDenied(err)) setAccessDenied(true);
+      const msg = "Delete failed. Check admin access and Firestore rules.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Bring a soft-deleted document back, as hidden rather than straight live. */
+  async function restoreContent(
+    collectionName: ModeratedCollection,
+    id: string,
+  ) {
+    setBusyId(id);
+    try {
+      await restoreDocument(collectionName, id);
+      await load();
+      toast.success("Restored — still hidden, publish it when you're ready.");
+    } catch (err) {
+      console.error(err);
+      if (isPermissionDenied(err)) setAccessDenied(true);
+      toast.error("Couldn't restore that.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** The only operation here that destroys anything. Deleted content only. */
+  async function purgeContent(
+    collectionName: ModeratedCollection,
+    id: string,
+    label: string,
+  ) {
+    if (
+      !window.confirm(
+        `Purge “${label}” from the database? This one can't be undone.`,
+      )
+    )
+      return;
+    setBusyId(id);
+    try {
+      await purgeDocument(collectionName, id);
+      await load();
+      toast.success("Purged for good.");
+    } catch (err) {
+      console.error(err);
+      if (isPermissionDenied(err)) setAccessDenied(true);
+      const msg = "Purge failed. Check admin access and Firestore rules.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -290,19 +429,48 @@ export default function AdminPage() {
     }
   }
 
+  /**
+   * Hide what a report points at, then close the report out. The usual first
+   * move on a report: the content is off the board for everyone immediately,
+   * and it's still there to look at if the reporter or its author follows up.
+   */
+  async function hideReportedContent(report: Report) {
+    const collectionName = REPORT_TARGET_COLLECTION[report.targetType];
+    if (!collectionName) return;
+    if (
+      !window.confirm(
+        `Hide “${report.targetLabel || "this content"}” from every member? You can publish it again later.`,
+      )
+    )
+      return;
+    setBusyId(report.id);
+    try {
+      await setContentPublished(collectionName, report.targetId, false);
+      await setReportStatus(report.id, "reviewed");
+      await load();
+      toast.success("Hidden from everyone and the report marked reviewed.");
+    } catch (err) {
+      console.error(err);
+      if (isPermissionDenied(err)) setAccessDenied(true);
+      toast.error("Couldn't hide that content.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   /** Delete what a report points at, then close the report out. */
   async function removeReportedContent(report: Report) {
     const collectionName = REPORT_TARGET_COLLECTION[report.targetType];
     if (!collectionName) return;
     if (
       !window.confirm(
-        `Delete “${report.targetLabel || "this content"}”? This can't be undone.`,
+        `Delete “${report.targetLabel || "this content"}”? It disappears for every member right away. The copy stays under Deleted until you purge it.`,
       )
     )
       return;
     setBusyId(report.id);
     try {
-      await rejectDocument(collectionName, report.targetId);
+      await softDeleteDocument(collectionName, report.targetId);
       await setReportStatus(report.id, "reviewed");
       await load();
       toast.success("Content deleted and the report marked reviewed.");
@@ -332,9 +500,18 @@ export default function AdminPage() {
   }
 
   async function saveMemberProfile(memberId: string, draft: SquadDraft) {
+    const member = squad.find((m) => m.id === memberId);
     setBusyId(memberId);
     try {
-      await adminUpdateSquadMember(memberId, draft);
+      // Turning the editor's publish toggle off is a real takedown; leaving it
+      // alone is not. Only the former may stamp `hidden`, or every edit of a
+      // pending profile would look like one an organizer had removed.
+      const unpublishedHere =
+        member !== undefined && member.approved && !draft.approved;
+      await adminUpdateSquadMember(memberId, {
+        ...draft,
+        ...(unpublishedHere ? { hidden: true } : {}),
+      });
       await load();
       toast.success("Squad profile saved.");
     } catch (err) {
@@ -350,10 +527,9 @@ export default function AdminPage() {
   async function setMemberApproved(member: SquadMember, approved: boolean) {
     setBusyId(member.id);
     try {
-      await adminUpdateSquadMember(member.id, {
-        ...draftFromMember(member),
-        approved,
-      });
+      // Only the two visibility fields — no need to rewrite the profile (and
+      // re-resolve its uid) just to take it off the board.
+      await setContentPublished("squad", member.id, approved);
       await load();
       toast.success(approved ? "Profile published." : "Profile hidden.");
     } catch (err) {
@@ -643,7 +819,9 @@ export default function AdminPage() {
                     ? squad.length
                     : t.id === "groups"
                       ? groups.length
-                      : events.length;
+                      : t.id === "lore"
+                        ? memories.length
+                        : events.length;
             return (
               <button
                 key={t.id}
@@ -704,8 +882,9 @@ export default function AdminPage() {
             <ReportsPanel
               reports={reports}
               busyId={busyId}
-              liveTargetIds={liveTargetIds}
+              targetState={targetState}
               onSetStatus={(id, status) => void markReport(id, status)}
+              onHideContent={(report) => void hideReportedContent(report)}
               onDeleteContent={(report) => void removeReportedContent(report)}
               onDeleteReport={(id) => void dismissReport(id)}
             />
@@ -734,7 +913,34 @@ export default function AdminPage() {
             <EventsPanel
               events={eventsByDate}
               groups={groups}
+              busyId={busyId}
               onSaved={() => void load()}
+              onSetPublished={(event, published) =>
+                void setPublished("events", event.id, published, event.title)
+              }
+              onDelete={(event) =>
+                void removeContent("events", event.id, event.title)
+              }
+              onRestore={(event) => void restoreContent("events", event.id)}
+              onPurge={(event) =>
+                void purgeContent("events", event.id, event.title)
+              }
+            />
+          )}
+          {tab === "lore" && (
+            <LorePanel
+              memories={memoriesByDate}
+              busyId={busyId}
+              onSetPublished={(memory, published) =>
+                void setPublished("memories", memory.id, published, memory.title)
+              }
+              onDelete={(memory) =>
+                void removeContent("memories", memory.id, memory.title)
+              }
+              onRestore={(memory) => void restoreContent("memories", memory.id)}
+              onPurge={(memory) =>
+                void purgeContent("memories", memory.id, memory.title)
+              }
             />
           )}
         </>

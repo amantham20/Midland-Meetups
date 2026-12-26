@@ -1,6 +1,104 @@
 "use client";
 
-import { CheckIcon } from "@/components/Icons";
+import { CheckIcon, EyeOffIcon, TrashIcon, UndoIcon } from "@/components/Icons";
+import { CONTENT_STATE_LABEL, type ContentState } from "@/lib/types";
+
+/** Live / Hidden / Deleted / Awaiting approval, in the usual badge colours. */
+export function ContentStateBadge({
+  state,
+  hideWhenLive = false,
+}: {
+  state: ContentState;
+  /** Live is the unremarkable case — most lists only flag the exceptions. */
+  hideWhenLive?: boolean;
+}) {
+  if (state === "live" && hideWhenLive) return null;
+  const tone = {
+    live: "badge-green",
+    hidden: "badge-red",
+    deleted: "badge-red",
+    pending: "badge-amber",
+  }[state];
+  return <span className={`badge ${tone}`}>{CONTENT_STATE_LABEL[state]}</span>;
+}
+
+/**
+ * The moderation pair on an event, story or profile. What's offered follows the
+ * state: deleted content can only be restored or purged, so a permanent delete
+ * is never one click away from live content.
+ */
+export function ModerationButtons({
+  state,
+  busy,
+  onSetPublished,
+  onDelete,
+  onRestore,
+  onPurge,
+}: {
+  state: ContentState;
+  busy: boolean;
+  onSetPublished: (published: boolean) => void;
+  onDelete: () => void;
+  onRestore: () => void;
+  onPurge: () => void;
+}) {
+  if (state === "deleted") {
+    return (
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          disabled={busy}
+          onClick={onRestore}
+        >
+          <UndoIcon className="h-4 w-4" />
+          {busy ? "Working…" : "Restore"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger btn-sm"
+          disabled={busy}
+          onClick={onPurge}
+        >
+          <TrashIcon className="h-4 w-4" />
+          Purge for good
+        </button>
+      </div>
+    );
+  }
+
+  const live = state === "live";
+  return (
+    <div className="flex shrink-0 flex-wrap gap-2">
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={busy}
+        onClick={() => onSetPublished(!live)}
+      >
+        {busy ? (
+          "Working…"
+        ) : live ? (
+          <>
+            <EyeOffIcon className="h-4 w-4" />
+            Hide from everyone
+          </>
+        ) : (
+          "Publish"
+        )}
+      </button>
+      <button
+        type="button"
+        className="btn btn-danger btn-sm"
+        disabled={busy}
+        onClick={onDelete}
+      >
+        <TrashIcon className="h-4 w-4" />
+        Delete
+      </button>
+    </div>
+  );
+}
 
 /** Headline number with a label — the row of tiles at the top of the admin page. */
 export function StatTile({

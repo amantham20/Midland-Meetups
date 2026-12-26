@@ -23,10 +23,11 @@ Progressive Web App rewrite of the Midland Meetups bulletin board.
 | Tag a host | Pick a squad member instead of typing a name — they can then edit the event too |
 | Edit your own events | Submitter and tagged host edit from `/submit` or the event dialog; admins edit any event from `/admin` → Events |
 | Sign-in | Firebase Auth — Email/Password |
-| Report content or a user | Firestore `reports` — a Report action on every event, story and profile, plus `/report` (web) and More → Report (iOS) |
+| Report content or a user | Firestore `reports` — a Report action on every event and Lore story, plus `/report` (web) and More → Report (iOS) |
 | Invite links | `/invite/<eventId>` — one per event, shared from the event, `/submit` or the iOS app. Opens the **App Clip** on an iPhone, the app if it's installed, and this web page on Android/desktop; a guest signs up and RSVPs in one form (§11) |
 | iMessage app | Pick an event inside a conversation and send it as a card people RSVP to without leaving Messages, or as an invite link (§11) |
 | Admin queue | `/admin` — approve/reject + edit any event end to end, and work the report queue (bootstrap UID and/or admin claim) |
+| Hide or delete content | Organizers take an event, Lore story or profile off the board for every member — every takedown writes `approved: false`, so the rules enforce it. Delete is a soft delete: recoverable from Admin → Deleted until purged |
 | PWA install | Web App Manifest + service worker via next-pwa |
 | Event reminders | FCM tokens + Next.js `/api/cron/reminders` (Vercel Cron or any external cron) |
 | Admin claim | Next.js `/api/admin/claim` (optional; bootstrap UIDs already in rules) |
@@ -160,6 +161,8 @@ FCM still needs a VAPID key and users who enabled reminders in the app.
 | status | string | `confirmed` \| `rain-delay` \| `canceled` \| `relocated` |
 | statusNote | string | shown with status flags |
 | approved | boolean | public only when `true` |
+| hidden | boolean | `true` when an organizer took it down (always with `approved: false`) — see below |
+| deleted, deletedAt | boolean, timestamp | `true` once an organizer deleted it; the document survives until it's purged |
 | createdBy | string | Auth UID — also who may edit the event |
 | reminderSent | boolean | set by cron after FCM send; cleared when a host moves the date/time |
 | updatedAt | timestamp | stamped on every edit |
@@ -170,13 +173,55 @@ own event — rules pin every other field, so a host can't self-approve one or
 take it over from the account that submitted it. Admins edit anything, on any
 event, from **Admin → Events**.
 
+### Hiding, deleting and purging
+
+Every organizer takedown on `events`, `memories` and `squad` works the same way:
+**it writes `approved: false`, and that is the thing that removes the content for
+everyone.** The public feeds query `approved == true` and the Firestore read rule
+enforces the same condition, so a taken-down document isn't merely filtered in
+the client — no member, in any audience group, on web or iOS, can read it. The
+day-before reminder stops firing for it too.
+
+What differs is only how recoverable it is:
+
+| Action | Writes | Undo |
+|--------|--------|------|
+| **Hide** | `approved: false`, `hidden: true` | Publish |
+| **Delete** | the above plus `deleted: true`, `deletedAt` | Restore (comes back hidden), or Publish |
+| **Purge** | removes the document | none — the only destructive step |
+
+Delete is a **soft delete**: nothing leaves the database on the organizer's
+click, so a misfire costs a restore rather than the content, and an open report
+still has the thing it points at. Purge is offered only on content that is
+already deleted, from **Admin → Deleted**, so it can never be the first click.
+Rejecting a submission in the review queue is a soft delete too.
+
+`hidden` and `deleted` never gate reads themselves; they only separate "an
+organizer pulled this" from "nobody has reviewed this yet", which is what keeps a
+takedown out of the review queue instead of looking like a fresh submission.
+Nothing queries on them — they drive labels and filters. Members can't write
+them: `hostEditableKeysOnly()` leaves them out for events, a memory's author may
+only touch `author`, and `takedownMarksUnchanged()` pins them on `squad`.
+
+Two things this does **not** do:
+
+- **The author of a soft-deleted event can still read it.** The events read rule
+  admits `createdBy == request.auth.uid`, and narrowing that would break the
+  `where("createdBy", ...)` query behind *your events* for anyone with a deleted
+  one (Firestore fails a query outright when a single matched document is
+  unreadable). Both clients filter `deleted` out of that list instead — it's
+  hidden in the UI, not by the rules.
+- **RSVPs outlive a purged event.** Rules only let each member delete their own,
+  so an admin can't cascade; orphans never render, since the RSVPs page joins
+  against approved events.
+
 ### `memories/{id}`
 
-`title`, `author`, `date`, `text`, `approved`, `createdBy`
+`title`, `author`, `date`, `text`, `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 ### `squad/{id}`
 
-`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `createdBy`
+`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and stores base64 on the document. Client caches (memory + `sessionStorage` + Firestore persistent cache) avoid rebuilding/re-fetching on every visit.
 
@@ -202,8 +247,10 @@ Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and s
 
 Write-only for members: reporting needs an account so the collection isn't an
 open write endpoint, and **only admins can read** — a reporter can't read back
-even their own report. Admins mark a report reviewed, delete what it points at,
-or dismiss it. The published fallback is the address in the Terms.
+even their own report. Admins mark a report reviewed, hide or delete what it
+points at, or dismiss it. Both hiding and deleting take the content off the
+board for everyone while leaving the evidence in place — deleting is soft. The
+published fallback is the address in the Terms.
 
 ### `fcmTokens/{token}`
 
@@ -302,8 +349,8 @@ xcodebuild -project ios/MidlandMeetups.xcodeproj -scheme MidlandMeetups -destina
 | `/squad` | Squad tab — member grid, join/edit your profile with a photo picker |
 | `/submit` | More → Submit an Event, your own submissions with Edit, and the **+** on Happenings |
 | `/login` | More → Sign in (Identity Toolkit REST; session in the keychain) |
-| `/admin` | More → Admin queue — approvals, full edit on any event, audience groups, reports |
-| `/report` | More → Report content or a user, plus a Report action on every event, story and profile |
+| `/admin` | More → Admin queue — approvals, full edit on any event, hide/delete on events and Lore stories, audience groups, reports |
+| `/report` | More → Report content or a user, plus a Report action on every event and Lore story |
 | Game link | More → Game (opens in the browser) |
 
 Native additions: **Add to Calendar** writes straight into the user's calendar via

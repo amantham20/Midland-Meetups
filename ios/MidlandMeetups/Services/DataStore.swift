@@ -108,7 +108,13 @@ final class DataStore {
                 let event = MeetupEvent(document: document)
                 byId[event.id] = event
             }
-            myEvents = byId.values.sorted { $0.date < $1.date }
+            // A soft-deleted event is still readable by the account that
+            // submitted it — the rules key that off `createdBy`, not `approved`.
+            // Nobody should be shown something an organizer deleted, its author
+            // included.
+            myEvents = byId.values
+                .filter { !$0.deleted }
+                .sorted { $0.date < $1.date }
             myEventsError = nil
         } catch {
             myEvents = []
@@ -287,13 +293,27 @@ final class DataStore {
         try await client.delete("reports", id)
     }
 
-    /// Deletes what a report points at, then closes the report out.
+    /// Deletes what a report points at, then closes the report out. Soft, like
+    /// every other delete here: off the board for everyone immediately, with the
+    /// document kept so the report doesn't outlive its own evidence.
     func deleteReportedContent(_ report: ContentReport) async throws {
-        let client = try requireClient()
         guard let collection = report.targetType.collection, !report.targetId.isEmpty else {
             throw FirebaseError(message: "That report isn't attached to anything to delete.")
         }
-        try await client.delete(collection, report.targetId)
+        try await softDelete(collection: collection, id: report.targetId)
+        try await setReportStatus(id: report.id, status: .reviewed)
+    }
+
+    /// Hides what a report points at, then closes the report out. The usual
+    /// first move on a report: off the board for everyone immediately, and
+    /// still there to look at if the reporter or its author follows up.
+    func hideReportedContent(_ report: ContentReport) async throws {
+        guard let collection = report.targetType.collection, !report.targetId.isEmpty else {
+            throw FirebaseError(message: "That report isn't attached to anything to hide.")
+        }
+        try await setContentPublished(
+            collection: collection, id: report.targetId, published: false
+        )
         try await setReportStatus(id: report.id, status: .reviewed)
     }
 
@@ -509,15 +529,79 @@ final class DataStore {
         )
     }
 
-    func approve(collection: String, id: String) async throws {
+    /// Publishes a piece of content, or pulls it back off the board.
+    ///
+    /// Hiding flips `approved` to false, and that — not any client-side filter —
+    /// is what makes it disappear for everyone: the public feeds query
+    /// `approved == true` and the Firestore read rule enforces the same thing,
+    /// so a hidden event or story can't be read by any member, in any audience
+    /// group, on the app or the web. Only organizers and its author still see it.
+    ///
+    /// `hidden` records that an organizer pulled it rather than that it was
+    /// never reviewed, which is what keeps a taken-down item out of the review
+    /// queue instead of sitting there looking like a fresh submission.
+    func setContentPublished(collection: String, id: String, published: Bool) async throws {
         let client = try requireClient()
-        try await client.merge(collection, id, fields: ["approved": .boolean(true)])
+        var fields: [String: FirestoreValue] = [
+            "approved": .boolean(published),
+            "hidden": .boolean(!published),
+            "updatedAt": .timestamp(Date()),
+        ]
+        if published {
+            // Publishing is also the way out of the deleted state, so approving
+            // from the Deleted view can't leave a live document marked deleted.
+            fields["deleted"] = .boolean(false)
+            fields["deletedAt"] = .null
+        }
+        try await client.merge(collection, id, fields: fields)
     }
 
-    /// Rejecting a submission deletes the document, matching `rejectDocument`.
-    func reject(collection: String, id: String) async throws {
+    func approve(collection: String, id: String) async throws {
+        try await setContentPublished(collection: collection, id: id, published: true)
+    }
+
+    /// Deletes a document — rejecting a submission, or removing an event or Lore
+    /// story from the board.
+    ///
+    /// A soft delete: it writes `approved: false` alongside the marker, so the
+    /// content is gone for every member the moment this lands — the same
+    /// server-side enforcement as hiding — but the row stays in Firestore.
+    /// Nothing is destroyed on the organizer's tap, so a misfire costs a restore
+    /// rather than the content itself.
+    func softDelete(collection: String, id: String) async throws {
+        let client = try requireClient()
+        try await client.merge(collection, id, fields: [
+            "approved": .boolean(false),
+            "hidden": .boolean(true),
+            "deleted": .boolean(true),
+            "deletedAt": .timestamp(Date()),
+            "updatedAt": .timestamp(Date()),
+        ])
+    }
+
+    /// Brings a soft-deleted document back — as hidden, never straight onto the
+    /// board, so restoring is never the same tap as republishing.
+    func restore(collection: String, id: String) async throws {
+        let client = try requireClient()
+        try await client.merge(collection, id, fields: [
+            "approved": .boolean(false),
+            "hidden": .boolean(true),
+            "deleted": .boolean(false),
+            "deletedAt": .null,
+            "updatedAt": .timestamp(Date()),
+        ])
+    }
+
+    /// Removes the document from Firestore for good. The one operation here that
+    /// destroys anything — offered only on content already soft-deleted.
+    func purge(collection: String, id: String) async throws {
         let client = try requireClient()
         try await client.delete(collection, id)
+    }
+
+    /// Rejecting a submission soft-deletes it, matching `softDeleteDocument`.
+    func reject(collection: String, id: String) async throws {
+        try await softDelete(collection: collection, id: id)
     }
 
     /// Full edit of an event, for the host who submitted it or an admin —
@@ -601,7 +685,7 @@ final class DataStore {
         approved: Bool
     ) async throws {
         let client = try requireClient()
-        try await client.merge("squad", memberId, fields: [
+        var fields: [String: FirestoreValue] = [
             "name": .string(name),
             "occupation": .string(occupation),
             "age": .string(age),
@@ -611,7 +695,18 @@ final class DataStore {
             "email": .string(Audience.normalizeEmail(email)),
             "approved": .boolean(approved),
             "updatedAt": .timestamp(Date()),
-        ])
+        ]
+        // Publishing clears the takedown marks, the same way setContentPublished
+        // does. `hidden` is deliberately not derived from `approved` in the other
+        // direction: an ordinary edit carries the profile's existing `approved`
+        // through, so doing that would stamp every edit of a pending profile as
+        // an organizer takedown and drop it out of the review queue.
+        if approved {
+            fields["hidden"] = .boolean(false)
+            fields["deleted"] = .boolean(false)
+            fields["deletedAt"] = .null
+        }
+        try await client.merge("squad", memberId, fields: fields)
     }
 }
 
