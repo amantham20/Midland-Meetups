@@ -199,6 +199,29 @@ extension View {
     func fieldBox() -> some View { modifier(FieldBox()) }
 }
 
+// MARK: - Meta row
+
+/// An icon + label line, matching the calendar / clock / pin rows on the web card.
+struct MetaRow: View {
+    let symbol: String
+    let text: String
+    var color: Color = Theme.muted
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 16)
+            Text(text)
+                .font(.system(size: 14))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(color)
+    }
+}
+
 // MARK: - Brand mark
 
 /// `BrandMark.tsx` — three overlapping translucent circles.

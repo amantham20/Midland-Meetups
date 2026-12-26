@@ -237,6 +237,52 @@ export function subscribeRsvps(
   );
 }
 
+/**
+ * One event, live — for the invite page. Errors with permission-denied when
+ * the event exists but isn't approved yet (and you aren't its host).
+ *
+ * `onOffline` means Firestore can't be reached and there's no local copy, which
+ * says nothing about whether the event exists. The listener keeps trying, and
+ * `onData` follows once it gets through.
+ */
+export function subscribeEvent(
+  id: string,
+  onData: (event: MeetupEvent | null) => void,
+  onError?: (err: Error) => void,
+  onOffline?: () => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(getClientDb(), "events", id),
+    // Otherwise the server confirming "doesn't exist" after an offline miss
+    // counts as no change, and is never delivered.
+    { includeMetadataChanges: true },
+    (snap) => {
+      const data = snap.data();
+      if (!data && snap.metadata.fromCache) {
+        onOffline?.();
+        return;
+      }
+      onData(data ? mapEvent(snap.id, data) : null);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+/** RSVPs for a single event. */
+export function subscribeEventRsvps(
+  eventId: string,
+  onData: (rsvps: Rsvp[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(getClientDb(), "rsvps"), where("eventId", "==", eventId)),
+    (snap) => {
+      onData(snap.docs.map((d) => mapRsvp(d.id, d.data())));
+    },
+    (err) => onError?.(err),
+  );
+}
+
 export function subscribeApprovedMemories(
   onData: (memories: Memory[]) => void,
   onError?: (err: Error) => void,
@@ -292,8 +338,8 @@ export async function submitEvent(input: {
   description: string;
   userId: string;
   tags?: string[];
-}): Promise<void> {
-  await addDoc(collection(getClientDb(), "events"), {
+}): Promise<string> {
+  const ref = await addDoc(collection(getClientDb(), "events"), {
     title: input.title,
     host: input.host,
     hostUserId: input.hostUserId || "",
@@ -309,6 +355,8 @@ export async function submitEvent(input: {
     createdBy: input.userId,
     createdAt: serverTimestamp(),
   });
+  // The id is the event's invite link: /invite/<id>.
+  return ref.id;
 }
 
 export async function submitMemory(input: {

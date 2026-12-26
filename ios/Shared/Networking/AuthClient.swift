@@ -110,7 +110,9 @@ struct AuthClient {
         return AuthSession(
             uid: uid,
             email: json["email"] as? String ?? "",
-            displayName: json["displayName"] as? String ?? "",
+            // Not every sign-in response carries the name; the token does.
+            displayName: json["displayName"] as? String
+                ?? JWT.claims(from: idToken)["name"] as? String ?? "",
             idToken: idToken,
             refreshToken: refreshToken,
             expiresAt: Date().addingTimeInterval(seconds)
@@ -176,8 +178,8 @@ struct AuthClient {
 // MARK: - ID token claims
 
 enum JWT {
-    /// Reads the payload of a Firebase ID token. Used only to surface the `admin`
-    /// custom claim in the UI — Firestore rules re-verify it server side.
+    /// Reads the payload of a Firebase ID token. Used only in the UI, for the name
+    /// and the `admin` custom claim — Firestore rules re-verify it server side.
     static func claims(from token: String) -> [String: Any] {
         let parts = token.split(separator: ".")
         guard parts.count >= 2 else { return [:] }

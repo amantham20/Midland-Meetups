@@ -30,7 +30,7 @@ final class SessionStore {
         }
 
         TokenBroker.shared.setProvider { [weak self] in
-            await self?.validIdToken()
+            try await self?.tokenForRequest()
         }
     }
 
@@ -47,8 +47,18 @@ final class SessionStore {
         return name
     }
 
-    /// Best available label for RSVP rows and prefilled name fields.
-    var preferredName: String { displayName ?? email ?? "" }
+    /// Best available label for RSVP rows and prefilled name fields. Never the whole
+    /// email address, because these names are public. Same rule as the web's
+    /// `accountDisplayName`.
+    var preferredName: String {
+        if let displayName { return displayName }
+        // "jane.doe@example.com" becomes "Jane Doe".
+        let local = email?.split(separator: "@").first ?? ""
+        return local
+            .split { "._-".contains($0) || $0.isWhitespace }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
 
     var isSignedIn: Bool { session != nil }
 
@@ -68,13 +78,23 @@ final class SessionStore {
 
     // MARK: - Lifecycle
 
-    func restore() async {
+    /// Loads the session from the keychain. Call it again whenever the app or the
+    /// iMessage app becomes active: they share one session, and this picks up a
+    /// sign-in or sign-out made in the other.
+    ///
+    /// Stays off the network. The first request that needs a fresh token gets one.
+    func restore() {
+        if isRestoring {
+            Keychain.moveToSharedGroup(Self.keychainAccount)
+            Keychain.moveToSharedGroup(Self.lastActivityKey)
+            Keychain.moveToSharedGroup(JoinDraft.keychainAccount)
+        }
         defer { isRestoring = false }
-        guard let auth else { return }
-        guard
-            let data = Keychain.data(for: Self.keychainAccount),
-            let stored = try? JSONDecoder().decode(AuthSession.self, from: data)
-        else { return }
+        guard auth != nil else { return }
+        guard let stored = storedSession() else {
+            session = nil
+            return
+        }
 
         // Sliding window: a session idle past 100 days is dropped.
         guard isActivityWindowValid else {
@@ -84,22 +104,13 @@ final class SessionStore {
 
         session = stored
         touchActivity()
-
-        // Warm the token so the first Firestore write doesn't pay for a refresh.
-        if stored.isExpiringSoon {
-            do {
-                let refreshed = try await auth.refresh(stored)
-                persist(refreshed)
-            } catch {
-                clear()
-            }
-        }
     }
 
     func signIn(email: String, password: String) async throws {
         guard let auth else { throw FirebaseError(message: "Firebase isn't configured.") }
         let session = try await auth.signIn(email: email, password: password)
         persist(session)
+        rememberAccount(session)
         touchActivity()
     }
 
@@ -111,6 +122,7 @@ final class SessionStore {
             displayName: displayName
         )
         persist(session)
+        rememberAccount(session)
         touchActivity()
     }
 
@@ -128,6 +140,7 @@ final class SessionStore {
         }
         try await auth.deleteAccount(idToken: token)
         clear()
+        JoinDraft.forget()
     }
 
     /// Returns a token that is valid for at least another minute, refreshing if needed.
@@ -141,19 +154,29 @@ final class SessionStore {
         }
 
         let task = Task { [auth, current] () -> AuthSession? in
+            let result: Result<AuthSession, Error>
             do {
-                let refreshed = try await auth.refresh(current)
-                persist(refreshed)
-                return refreshed
+                result = .success(try await auth.refresh(current))
             } catch {
-                clear()
-                return nil
+                result = .failure(error)
             }
+            return finishRefresh(of: current, result)
         }
         refreshTask = task
         let result = await task.value
         refreshTask = nil
         return result?.idToken
+    }
+
+    /// The token to attach to a request, or nil when signed out. Throws when there's
+    /// a session but no usable token: sent without one, the request would succeed
+    /// and quietly leave out everything only members can see.
+    private func tokenForRequest() async throws -> String? {
+        let token = await validIdToken()
+        if token == nil, session != nil {
+            throw FirebaseError(message: "Couldn't reach Midland Meetups. Check your connection and try again.")
+        }
+        return token
     }
 
     /// Re-reads profile fields after they change server side.
@@ -168,13 +191,20 @@ final class SessionStore {
 
     /// Called when the app comes back to the foreground.
     func touchActivity() {
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastActivityKey)
+        // In the keychain beside the session it governs, so using either the app
+        // or the iMessage app keeps both signed in.
+        let stamp = String(Date().timeIntervalSince1970)
+        Keychain.set(Data(stamp.utf8), for: Self.lastActivityKey)
     }
 
     // MARK: - Storage
 
     private var isActivityWindowValid: Bool {
-        let last = UserDefaults.standard.double(forKey: Self.lastActivityKey)
+        let stamp = Keychain.data(for: Self.lastActivityKey)
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap(Double.init)
+        // Builds before the iMessage app kept the stamp in UserDefaults.
+        let last = stamp ?? UserDefaults.standard.double(forKey: Self.lastActivityKey)
         // No stamp yet (fresh install over an old session) — start the window now.
         guard last > 0 else { return true }
         return Date().timeIntervalSince1970 - last < Self.sessionWindow
@@ -187,9 +217,45 @@ final class SessionStore {
         }
     }
 
+    /// So a form shown after signing out only needs the password.
+    private func rememberAccount(_ session: AuthSession) {
+        JoinDraft(name: session.displayName, email: session.email, hasAccount: true).save()
+    }
+
+    private func storedSession() -> AuthSession? {
+        Keychain.data(for: Self.keychainAccount)
+            .flatMap { try? JSONDecoder().decode(AuthSession.self, from: $0) }
+    }
+
+    /// Settles a finished refresh. Someone may have signed out, or in as somebody
+    /// else, while it was in flight, here or in the iMessage app. Then the keychain
+    /// is right and the result is thrown away.
+    private func finishRefresh(
+        of started: AuthSession,
+        _ result: Result<AuthSession, Error>
+    ) -> AuthSession? {
+        let stored = storedSession()
+        guard let stored, stored.refreshToken == started.refreshToken else {
+            session = stored
+            return stored
+        }
+        switch result {
+        case .success(let refreshed):
+            persist(refreshed)
+            return refreshed
+        case .failure(let error):
+            // Only when Firebase refused the token. Being offline isn't a sign-out.
+            if let status = (error as? FirebaseError)?.status, [400, 401].contains(status) {
+                clear()
+            }
+            return nil
+        }
+    }
+
     private func clear() {
         session = nil
         Keychain.remove(Self.keychainAccount)
+        Keychain.remove(Self.lastActivityKey)
         UserDefaults.standard.removeObject(forKey: Self.lastActivityKey)
     }
 }

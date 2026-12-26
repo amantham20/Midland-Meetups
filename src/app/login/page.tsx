@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ConfigNotice } from "@/components/ConfigNotice";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
+import { saveJoinDraft, useJoinDraft } from "@/lib/joinDraft";
 import { registerWithEmail, signInWithEmail } from "@/lib/firebase/auth";
 
 function LoginForm() {
@@ -15,6 +16,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") || "/";
 
+  const draft = useJoinDraft();
   const [mode, setMode] = useState<"signin" | "register">("signin");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,11 @@ function LoginForm() {
         await signInWithEmail(email, password);
         toast.success("Signed in.");
       }
+      saveJoinDraft({
+        email,
+        ...(displayName && { name: displayName }),
+        hasAccount: true,
+      });
       router.push(next);
     } catch (err) {
       console.error(err);
@@ -72,6 +79,8 @@ function LoginForm() {
               name="displayName"
               required
               placeholder="What should we call you?"
+              autoComplete="name"
+              defaultValue={draft.name}
             />
           </div>
         )}
@@ -85,7 +94,8 @@ function LoginForm() {
             name="email"
             type="email"
             required
-            autoComplete="email"
+            autoComplete={mode === "register" ? "email" : "username"}
+            defaultValue={draft.email}
           />
         </div>
         <div className="form-row">

@@ -6,8 +6,63 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		1A0000000000000000000020 /* MidlandMeetupsClip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000010 /* MidlandMeetupsClip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1A0000000000000000000030 /* MidlandMeetupsMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1A0000000000000000000031 /* MidlandMeetupsMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1A0000000000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A0000000000000000000018;
+			remoteInfo = MidlandMeetupsClip;
+		};
+		1A0000000000000000000032 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A0000000000000000000033;
+			remoteInfo = MidlandMeetupsMessages;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1A000000000000000000001F /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				1A0000000000000000000020 /* MidlandMeetupsClip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000034 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1A0000000000000000000030 /* MidlandMeetupsMessages.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		1A0000000000000000000010 /* MidlandMeetupsClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MidlandMeetupsClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000011 /* MidlandMeetups-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MidlandMeetups-Info.plist"; sourceTree = "<group>"; };
+		1A0000000000000000000012 /* MidlandMeetupsClip-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MidlandMeetupsClip-Info.plist"; sourceTree = "<group>"; };
+		1A0000000000000000000013 /* MidlandMeetups.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MidlandMeetups.entitlements; sourceTree = "<group>"; };
+		1A0000000000000000000014 /* MidlandMeetupsClip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MidlandMeetupsClip.entitlements; sourceTree = "<group>"; };
 		1A0000000000000000000003 /* MidlandMeetups.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MidlandMeetups.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000031 /* MidlandMeetupsMessages.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MidlandMeetupsMessages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000035 /* MidlandMeetupsMessages-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MidlandMeetupsMessages-Info.plist"; sourceTree = "<group>"; };
+		1A0000000000000000000036 /* MidlandMeetupsMessages.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MidlandMeetupsMessages.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +71,39 @@
 			path = MidlandMeetups;
 			sourceTree = "<group>";
 		};
+		1A0000000000000000000016 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000017 /* MidlandMeetupsClip */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MidlandMeetupsClip;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000037 /* MidlandMeetupsMessages */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MidlandMeetupsMessages;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		1A0000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A000000000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000038 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,14 +117,33 @@
 			isa = PBXGroup;
 			children = (
 				1A0000000000000000000006 /* MidlandMeetups */,
+				1A0000000000000000000017 /* MidlandMeetupsClip */,
+				1A0000000000000000000037 /* MidlandMeetupsMessages */,
+				1A0000000000000000000016 /* Shared */,
+				1A0000000000000000000015 /* Config */,
 				1A0000000000000000000005 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000015 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				1A0000000000000000000011 /* MidlandMeetups-Info.plist */,
+				1A0000000000000000000013 /* MidlandMeetups.entitlements */,
+				1A0000000000000000000012 /* MidlandMeetupsClip-Info.plist */,
+				1A0000000000000000000014 /* MidlandMeetupsClip.entitlements */,
+				1A0000000000000000000035 /* MidlandMeetupsMessages-Info.plist */,
+				1A0000000000000000000036 /* MidlandMeetupsMessages.entitlements */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		1A0000000000000000000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				1A0000000000000000000003 /* MidlandMeetups.app */,
+				1A0000000000000000000010 /* MidlandMeetupsClip.app */,
+				1A0000000000000000000031 /* MidlandMeetupsMessages.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,13 +158,18 @@
 				1A0000000000000000000007 /* Sources */,
 				1A0000000000000000000008 /* Frameworks */,
 				1A0000000000000000000009 /* Resources */,
+				1A000000000000000000001F /* Embed App Clips */,
+				1A0000000000000000000034 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1A0000000000000000000021 /* PBXTargetDependency */,
+				1A000000000000000000003B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				1A0000000000000000000006 /* MidlandMeetups */,
+				1A0000000000000000000016 /* Shared */,
 			);
 			name = MidlandMeetups;
 			packageProductDependencies = (
@@ -69,6 +177,52 @@
 			productName = MidlandMeetups;
 			productReference = 1A0000000000000000000003 /* MidlandMeetups.app */;
 			productType = "com.apple.product-type.application";
+		};
+		1A0000000000000000000018 /* MidlandMeetupsClip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A000000000000000000001C /* Build configuration list for PBXNativeTarget "MidlandMeetupsClip" */;
+			buildPhases = (
+				1A0000000000000000000019 /* Sources */,
+				1A000000000000000000001A /* Frameworks */,
+				1A000000000000000000001B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1A0000000000000000000017 /* MidlandMeetupsClip */,
+				1A0000000000000000000016 /* Shared */,
+			);
+			name = MidlandMeetupsClip;
+			packageProductDependencies = (
+			);
+			productName = MidlandMeetupsClip;
+			productReference = 1A0000000000000000000010 /* MidlandMeetupsClip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
+		};
+		1A0000000000000000000033 /* MidlandMeetupsMessages */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A000000000000000000003C /* Build configuration list for PBXNativeTarget "MidlandMeetupsMessages" */;
+			buildPhases = (
+				1A000000000000000000003A /* Sources */,
+				1A0000000000000000000038 /* Frameworks */,
+				1A0000000000000000000039 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1A0000000000000000000037 /* MidlandMeetupsMessages */,
+				1A0000000000000000000016 /* Shared */,
+			);
+			name = MidlandMeetupsMessages;
+			packageProductDependencies = (
+			);
+			productName = MidlandMeetupsMessages;
+			productReference = 1A0000000000000000000031 /* MidlandMeetupsMessages.appex */;
+			productType = "com.apple.product-type.app-extension.messages";
 		};
 /* End PBXNativeTarget section */
 
@@ -81,6 +235,12 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					1A0000000000000000000002 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					1A0000000000000000000018 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					1A0000000000000000000033 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -100,12 +260,28 @@
 			projectRoot = "";
 			targets = (
 				1A0000000000000000000002 /* MidlandMeetups */,
+				1A0000000000000000000018 /* MidlandMeetupsClip */,
+				1A0000000000000000000033 /* MidlandMeetupsMessages */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		1A0000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A000000000000000000001B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000039 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +298,34 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1A0000000000000000000019 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A000000000000000000003A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1A0000000000000000000021 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1A0000000000000000000018 /* MidlandMeetupsClip */;
+			targetProxy = 1A0000000000000000000022 /* PBXContainerItemProxy */;
+		};
+		1A000000000000000000003B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1A0000000000000000000033 /* MidlandMeetupsMessages */;
+			targetProxy = 1A0000000000000000000032 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1A000000000000000000000C /* Debug */ = {
@@ -154,6 +357,7 @@
 				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				INVITE_DOMAIN = "midland-meetups.vercel.app";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -187,6 +391,7 @@
 				GCC_WARN_UNDECLARED_SELECTOR = YES;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				INVITE_DOMAIN = "midland-meetups.vercel.app";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -201,12 +406,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetups.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 6X7Z8YT87M;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetups-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Midland Meetups adds events you choose to your calendar.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -234,12 +441,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetups.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 6X7Z8YT87M;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetups-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Midland Meetups adds events you choose to your calendar.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -256,6 +465,130 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.midlandmeetups.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		1A000000000000000000001D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetupsClip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 6X7Z8YT87M;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetupsClip-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_UIColorName = LaunchBackground;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDarkContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.midlandmeetups.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1A000000000000000000001E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetupsClip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = 6X7Z8YT87M;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetupsClip-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_UIColorName = LaunchBackground;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDarkContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.midlandmeetups.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		1A000000000000000000003D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetupsMessages.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6X7Z8YT87M;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetupsMessages-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.midlandmeetups.app.Messages;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1A000000000000000000003E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/MidlandMeetupsMessages.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6X7Z8YT87M;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MidlandMeetupsMessages-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Midland Meetups";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.midlandmeetups.app.Messages;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -279,6 +612,24 @@
 			buildConfigurations = (
 				1A000000000000000000000E /* Debug */,
 				1A000000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A000000000000000000001C /* Build configuration list for PBXNativeTarget "MidlandMeetupsClip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A000000000000000000001D /* Debug */,
+				1A000000000000000000001E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A000000000000000000003C /* Build configuration list for PBXNativeTarget "MidlandMeetupsMessages" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A000000000000000000003D /* Debug */,
+				1A000000000000000000003E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

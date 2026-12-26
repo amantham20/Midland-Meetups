@@ -34,7 +34,10 @@ permission prompt. Suggested take, in order:
 8. Any event → **Report this event** → pick a reason → **Send report**, then as the
    organizer, More → Admin queue → **Reports** → **Mark reviewed** or **Delete
    content**. This is the reporting mechanism Apple asks to see.
-9. More → **Delete account** → the confirmation alert → the account is gone and the
+9. Messages → a conversation → **+** → Midland Meetups → **Send card** on an event →
+   send it → tap the card → **I'm going** → **Tell the chat**. Use a test
+   conversation: no real names or phone numbers on screen.
+10. More → **Delete account** → the confirmation alert → the account is gone and the
    app drops back to signed out. Use a throwaway account for this take.
 
 **The site URL** for the privacy and terms links. The deployed domain is not
@@ -164,7 +167,25 @@ for `INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription`:
 must be tested on a physical iPad and needs iPad screenshots. If iPad support is not
 intended, drop it to `"1"` before submitting.
 
-### 6. Screenshots — Guideline 2.3.3
+### 6. iMessage app metadata — Guideline 4.4
+
+The app now carries an iMessage app, which App Store Connect lists separately.
+
+- Upload at least one screenshot in the **iMessage App** section of the version page
+  ([how](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-imessage-app-information/)).
+  Developers report that submission is blocked without one. Apple asks for made-up
+  accounts and no phone numbers in anything showing a conversation.
+- Mention the iMessage app in the App Store description. Guideline 4.4 asks for
+  extensions to be disclosed there.
+
+### 7. ~~No privacy manifest~~ — **DONE**
+
+[PrivacyInfo.xcprivacy](Shared/PrivacyInfo.xcprivacy) declares why the app, the App
+Clip and the iMessage app read `UserDefaults`; Apple can refuse uploads without it. It
+doesn't list the data the app collects. That is declared by hand under **App
+Privacy** in App Store Connect.
+
+### 8. Screenshots — Guideline 2.3.3
 
 Apple called this out in the same message. Make sure the store screenshots show
 Happenings, an event detail with RSVPs, Lore and Squad in use — not the sign-in
