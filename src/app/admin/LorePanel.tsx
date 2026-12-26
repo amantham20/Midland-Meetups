@@ -1,38 +1,50 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SearchIcon, SparkIcon, TrashIcon } from "@/components/Icons";
-import type { Memory } from "@/lib/types";
+import { SearchIcon, SparkIcon } from "@/components/Icons";
+import { contentState, type Memory } from "@/lib/types";
 import { formatDateShort } from "@/lib/utils";
-import { EmptyState, FilterChips, SectionHeading } from "./ui";
+import {
+  ContentStateBadge,
+  EmptyState,
+  FilterChips,
+  ModerationButtons,
+  SectionHeading,
+} from "./ui";
 
-type Filter = "live" | "hidden" | "pending" | "all";
+type Filter = "live" | "hidden" | "pending" | "deleted" | "all";
 
 /**
- * Every Lore Letter story on file, live or not. Hiding one takes it off the
- * archive for every member at once; deleting removes it for good.
+ * Every Lore Letter story on file, live or not. Hiding and deleting both take a
+ * story off the archive for every member; a deleted one waits under Deleted
+ * until an organizer restores or purges it.
  */
 export function LorePanel({
   memories,
   busyId,
   onSetPublished,
   onDelete,
+  onRestore,
+  onPurge,
 }: {
-  /** All stories, approved or not, newest first. */
+  /** All stories, approved or not, soft-deleted included, newest first. */
   memories: Memory[];
   busyId: string | null;
   onSetPublished: (memory: Memory, published: boolean) => void;
   onDelete: (memory: Memory) => void;
+  onRestore: (memory: Memory) => void;
+  onPurge: (memory: Memory) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("live");
   const [query, setQuery] = useState("");
 
   const counts = useMemo(
     () => ({
-      all: memories.length,
-      live: memories.filter((m) => m.approved).length,
-      hidden: memories.filter((m) => !m.approved && m.hidden).length,
-      pending: memories.filter((m) => !m.approved && !m.hidden).length,
+      all: memories.filter((m) => !m.deleted).length,
+      live: memories.filter((m) => contentState(m) === "live").length,
+      hidden: memories.filter((m) => contentState(m) === "hidden").length,
+      pending: memories.filter((m) => contentState(m) === "pending").length,
+      deleted: memories.filter((m) => contentState(m) === "deleted").length,
     }),
     [memories],
   );
@@ -40,9 +52,14 @@ export function LorePanel({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return memories.filter((m) => {
-      if (filter === "live" && !m.approved) return false;
-      if (filter === "hidden" && !(!m.approved && m.hidden)) return false;
-      if (filter === "pending" && (m.approved || m.hidden)) return false;
+      const state = contentState(m);
+      // Deleted is its own view — it never pads the others.
+      if (filter === "deleted" ? state !== "deleted" : state === "deleted") {
+        return false;
+      }
+      if (filter !== "all" && filter !== "deleted" && state !== filter) {
+        return false;
+      }
       if (!q) return true;
       return [m.title, m.author, m.text]
         .filter(Boolean)
@@ -55,7 +72,7 @@ export function LorePanel({
       <SectionHeading
         title="Lore Letter"
         count={memories.length}
-        hint="Hide a story to pull it off the archive for everyone — it stays here so you can put it back. Delete removes it for good."
+        hint="Hide or delete a story to pull it off the archive for everyone. Either way the story stays here — deleted ones under Deleted, until you restore or purge them."
       />
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -77,6 +94,7 @@ export function LorePanel({
             { value: "live", label: "Live", count: counts.live },
             { value: "hidden", label: "Hidden", count: counts.hidden },
             { value: "pending", label: "Pending", count: counts.pending },
+            { value: "deleted", label: "Deleted", count: counts.deleted },
             { value: "all", label: "All", count: counts.all },
           ]}
         />
@@ -108,15 +126,7 @@ export function LorePanel({
                       <h3 className="font-display text-base font-bold text-ink">
                         {m.title || "Untitled"}
                       </h3>
-                      {m.approved ? (
-                        <span className="badge badge-green">Live</span>
-                      ) : m.hidden ? (
-                        <span className="badge badge-red">Hidden</span>
-                      ) : (
-                        <span className="badge badge-amber">
-                          Awaiting approval
-                        </span>
-                      )}
+                      <ContentStateBadge state={contentState(m)} />
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                       <span>by {m.author || "someone"}</span>
@@ -124,29 +134,14 @@ export function LorePanel({
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busy}
-                      onClick={() => onSetPublished(m, !m.approved)}
-                    >
-                      {busy
-                        ? "Saving…"
-                        : m.approved
-                          ? "Hide from everyone"
-                          : "Publish"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      disabled={busy}
-                      onClick={() => onDelete(m)}
-                    >
-                      <TrashIcon className="h-4 w-4" />
-                      Delete
-                    </button>
-                  </div>
+                  <ModerationButtons
+                    state={contentState(m)}
+                    busy={busy}
+                    onSetPublished={(published) => onSetPublished(m, published)}
+                    onDelete={() => onDelete(m)}
+                    onRestore={() => onRestore(m)}
+                    onPurge={() => onPurge(m)}
+                  />
                 </div>
 
                 {m.text && (

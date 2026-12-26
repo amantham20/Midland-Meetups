@@ -6,6 +6,7 @@ import {
   REPORT_TARGET_COLLECTION,
   REPORT_TARGET_LABEL,
   reportReasonLabel,
+  type ContentState,
   type Report,
 } from "@/lib/types";
 import { AllClear, EmptyState, FilterChips, SectionHeading } from "./ui";
@@ -25,8 +26,7 @@ function formatFiled(iso: string): string {
 function ReportCard({
   report,
   busy,
-  targetExists,
-  targetPublished,
+  targetState,
   onSetStatus,
   onHideContent,
   onDeleteContent,
@@ -34,10 +34,11 @@ function ReportCard({
 }: {
   report: Report;
   busy: boolean;
-  /** False once the reported document is gone — deleted, or never a document. */
-  targetExists: boolean;
-  /** True while the reported content is still on the board for members. */
-  targetPublished: boolean;
+  /**
+   * How the reported content stands, or null when there's no document to act
+   * on — a general report, or one whose target has been purged.
+   */
+  targetState: ContentState | null;
   onSetStatus: (status: "open" | "reviewed") => void;
   onHideContent: () => void;
   onDeleteContent: () => void;
@@ -45,6 +46,7 @@ function ReportCard({
 }) {
   const open = report.status === "open";
   const targetNoun = REPORT_TARGET_LABEL[report.targetType].toLowerCase();
+  const isLive = targetState === "live";
   return (
     <article className="card flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -59,11 +61,17 @@ function ReportCard({
             {report.targetLabel && (
               <span className="font-semibold text-ink">{report.targetLabel}</span>
             )}
-            {!targetExists && report.targetId && (
+            {!targetState && report.targetId && (
               <span className="badge badge-neutral">content already gone</span>
             )}
-            {targetExists && !targetPublished && (
+            {targetState === "hidden" && (
               <span className="badge badge-red">hidden from everyone</span>
+            )}
+            {targetState === "deleted" && (
+              <span className="badge badge-red">deleted</span>
+            )}
+            {targetState === "pending" && (
+              <span className="badge badge-amber">not approved yet</span>
             )}
             <span>{formatFiled(report.createdAt)}</span>
           </div>
@@ -104,7 +112,7 @@ function ReportCard({
           <CheckIcon className="h-4 w-4" />
           {open ? "Mark reviewed" : "Reopen"}
         </button>
-        {targetExists && targetPublished && (
+        {isLive && (
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -115,7 +123,7 @@ function ReportCard({
             Hide the {targetNoun}
           </button>
         )}
-        {targetExists && (
+        {targetState && targetState !== "deleted" && (
           <button
             type="button"
             className="btn btn-danger btn-sm"
@@ -146,7 +154,7 @@ function ReportCard({
 export function ReportsPanel({
   reports: loaded,
   busyId,
-  targetPublished,
+  targetState,
   onSetStatus,
   onHideContent,
   onDeleteContent,
@@ -156,10 +164,10 @@ export function ReportsPanel({
   reports: Report[] | null;
   busyId: string | null;
   /**
-   * Every event, memory and profile still on file, mapped to whether it's
-   * currently on the board. A missing id means the content is gone for good.
+   * Every event, memory and profile still on file, mapped to where it stands.
+   * A missing id means the document has been purged for good.
    */
-  targetPublished: Map<string, boolean>;
+  targetState: Map<string, ContentState>;
   onSetStatus: (id: string, status: "open" | "reviewed") => void;
   onHideContent: (report: Report) => void;
   onDeleteContent: (report: Report) => void;
@@ -219,11 +227,11 @@ export function ReportsPanel({
               key={r.id}
               report={r}
               busy={busyId === r.id}
-              targetExists={
-                REPORT_TARGET_COLLECTION[r.targetType] !== null &&
-                targetPublished.has(r.targetId)
+              targetState={
+                REPORT_TARGET_COLLECTION[r.targetType] === null
+                  ? null
+                  : (targetState.get(r.targetId) ?? null)
               }
-              targetPublished={targetPublished.get(r.targetId) === true}
               onSetStatus={(status) => onSetStatus(r.id, status)}
               onHideContent={() => onHideContent(r)}
               onDeleteContent={() => onDeleteContent(r)}

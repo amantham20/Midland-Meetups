@@ -41,6 +41,14 @@ export interface MeetupEvent {
    * submission. See `setContentPublished`.
    */
   hidden?: boolean;
+  /**
+   * Deleted by an organizer. A soft delete: the document stays in Firestore
+   * (also with `approved: false`, so it's gone for every member) until someone
+   * purges it from Admin → Deleted. See `softDeleteDocument`.
+   */
+  deleted?: boolean;
+  /** When the soft delete happened, for the Deleted view. */
+  deletedAt?: string;
   /** Audience group slugs. Empty/undefined = everyone. */
   tags: string[];
   createdBy?: string;
@@ -63,6 +71,9 @@ export interface Memory {
   approved: boolean;
   /** Taken down by an organizer — see `MeetupEvent.hidden`. */
   hidden?: boolean;
+  /** Soft-deleted by an organizer — see `MeetupEvent.deleted`. */
+  deleted?: boolean;
+  deletedAt?: string;
   createdBy?: string;
   createdAt?: string;
 }
@@ -90,6 +101,9 @@ export interface SquadMember {
   approved: boolean;
   /** Taken down by an organizer — see `MeetupEvent.hidden`. */
   hidden?: boolean;
+  /** Soft-deleted by an organizer — see `MeetupEvent.deleted`. */
+  deleted?: boolean;
+  deletedAt?: string;
   /** @deprecated Prefer userId — kept for older docs */
   createdBy?: string;
   createdAt?: string;
@@ -109,6 +123,31 @@ export interface FcmToken {
   userId: string;
   updatedAt: string;
 }
+
+/**
+ * Where a moderated document stands. `approved` is the field the security rules
+ * and the public feeds actually read; `hidden` and `deleted` only say which
+ * organizer action put it in that state, which is what these four labels are.
+ */
+export type ContentState = "live" | "hidden" | "deleted" | "pending";
+
+export function contentState(doc: {
+  approved: boolean;
+  hidden?: boolean;
+  deleted?: boolean;
+}): ContentState {
+  // deleted wins: a soft delete also sets approved:false and hidden:true.
+  if (doc.deleted) return "deleted";
+  if (doc.approved) return "live";
+  return doc.hidden ? "hidden" : "pending";
+}
+
+export const CONTENT_STATE_LABEL: Record<ContentState, string> = {
+  live: "Live",
+  hidden: "Hidden",
+  deleted: "Deleted",
+  pending: "Awaiting approval",
+};
 
 export const STATUS_LABEL: Record<EventStatus, string> = {
   confirmed: "Confirmed",

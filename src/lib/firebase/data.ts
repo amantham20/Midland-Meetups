@@ -36,6 +36,13 @@ function mapTags(raw: unknown): string[] {
   return raw.map((t) => String(t).trim()).filter(Boolean);
 }
 
+/** Firestore timestamp → ISO, so the Deleted view can sort and format it. */
+function mapTimestamp(raw: unknown): string | undefined {
+  if (!raw) return undefined;
+  const asDate = (raw as { toDate?: () => Date }).toDate?.();
+  return asDate ? asDate.toISOString() : String(raw);
+}
+
 function mapEvent(id: string, data: Record<string, unknown>): MeetupEvent {
   return {
     id,
@@ -50,6 +57,8 @@ function mapEvent(id: string, data: Record<string, unknown>): MeetupEvent {
     statusNote: String(data.statusNote ?? ""),
     approved: Boolean(data.approved),
     hidden: Boolean(data.hidden),
+    deleted: Boolean(data.deleted),
+    deletedAt: mapTimestamp(data.deletedAt),
     tags: mapTags(data.tags),
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
     createdAt: data.createdAt
@@ -68,6 +77,8 @@ function mapMemory(id: string, data: Record<string, unknown>): Memory {
     text: String(data.text ?? ""),
     approved: Boolean(data.approved),
     hidden: Boolean(data.hidden),
+    deleted: Boolean(data.deleted),
+    deletedAt: mapTimestamp(data.deletedAt),
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
   };
 }
@@ -94,6 +105,8 @@ function mapSquad(id: string, data: Record<string, unknown>): SquadMember {
     photoUrl: String(data.photoUrl ?? ""),
     approved: Boolean(data.approved),
     hidden: Boolean(data.hidden),
+    deleted: Boolean(data.deleted),
+    deletedAt: mapTimestamp(data.deletedAt),
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
   };
 }
@@ -411,6 +424,9 @@ export async function setContentPublished(
   await updateDoc(doc(getClientDb(), collectionName, id), {
     approved: published,
     hidden: !published,
+    // Publishing is also the way out of the deleted state, so approving from
+    // the Deleted view can't leave a live document still marked deleted.
+    ...(published ? { deleted: false, deletedAt: null } : {}),
     updatedAt: serverTimestamp(),
   });
 }
@@ -424,12 +440,54 @@ export async function approveDocument(
 }
 
 /**
- * Delete a document outright (admin only) — rejecting a pending submission,
- * and removing an event or Lore story for good. Unlike hiding, this can't be
- * undone; prefer `setContentPublished` when the content may need to come back
- * or has an open report against it.
+ * Delete a document (admin only) — rejecting a submission, or removing an event
+ * or Lore story from the board.
+ *
+ * A soft delete: it writes `approved: false` alongside the marker, so the
+ * content is gone for every member the moment this lands — same server-side
+ * enforcement as hiding — but the row stays in Firestore. Nothing is destroyed
+ * on the organizer's click, so a misfire costs a restore rather than the
+ * content itself, and an open report keeps the thing it points at.
+ *
+ * Purging for real is a second, deliberate step from Admin → Deleted
+ * (`purgeDocument`).
  */
-export async function deleteDocument(
+export async function softDeleteDocument(
+  collectionName: ModeratedCollection,
+  id: string,
+): Promise<void> {
+  await updateDoc(doc(getClientDb(), collectionName, id), {
+    approved: false,
+    hidden: true,
+    deleted: true,
+    deletedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Bring a soft-deleted document back — as hidden, never straight onto the
+ * board, so restoring is never the same click as republishing.
+ */
+export async function restoreDocument(
+  collectionName: ModeratedCollection,
+  id: string,
+): Promise<void> {
+  await updateDoc(doc(getClientDb(), collectionName, id), {
+    approved: false,
+    hidden: true,
+    deleted: false,
+    deletedAt: null,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Remove the document from Firestore for good (admin only). The one operation
+ * here that destroys anything — offered only on content already soft-deleted,
+ * so it can't be the first click.
+ */
+export async function purgeDocument(
   collectionName: ModeratedCollection,
   id: string,
 ): Promise<void> {
@@ -602,10 +660,20 @@ export async function updateMySquadProfile(
 /**
  * Admin full edit of any squad member.
  * When email is set, looks up Auth uid and stamps userId (and legacy createdBy).
+ *
+ * `hidden` is deliberately not derived from `approved`. Ordinary edits carry the
+ * profile's existing `approved` value straight through, so deriving it would
+ * stamp every edit of a still-pending profile as an organizer takedown and drop
+ * it out of the review queue. Pass `hidden` only when the organizer actually
+ * changed the profile's visibility.
  */
 export async function adminUpdateSquadMember(
   memberId: string,
-  fields: SquadProfileFields & { approved?: boolean; userId?: string },
+  fields: SquadProfileFields & {
+    approved?: boolean;
+    hidden?: boolean;
+    userId?: string;
+  },
 ): Promise<void> {
   const email = normalizeEmail(fields.email);
   let userId = fields.userId ? String(fields.userId) : "";
@@ -642,9 +710,17 @@ export async function adminUpdateSquadMember(
 
   if (typeof fields.approved === "boolean") {
     payload.approved = fields.approved;
-    // Keep the pair in step with setContentPublished, so republishing from the
-    // editor clears the "taken down" mark instead of leaving it stale.
-    payload.hidden = !fields.approved;
+    // Publishing always clears the takedown marks, the same way
+    // setContentPublished does — a live profile can't still read as removed.
+    if (fields.approved) {
+      payload.hidden = false;
+      payload.deleted = false;
+      payload.deletedAt = null;
+    }
+  }
+  // Only when the caller means it — see the note above.
+  if (typeof fields.hidden === "boolean" && !fields.approved) {
+    payload.hidden = fields.hidden;
   }
   if (fields.photoBase64) {
     payload.photoBase64 = fields.photoBase64;

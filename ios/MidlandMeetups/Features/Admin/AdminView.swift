@@ -19,18 +19,19 @@ struct AdminView: View {
     @State private var pendingReportDismissal: ContentReport?
     @State private var pendingTakedown: Takedown?
     @State private var pendingDeletion: Takedown?
+    @State private var pendingPurge: Takedown?
 
-    // Something an organizer took down is not waiting on a decision — it already
-    // got one. Keeping hidden content out of the review queue is what stops it
-    // reading like a fresh submission that another organizer should approve.
+    // Something an organizer hid or deleted is not waiting on a decision — it
+    // already got one. Keeping both out of the review queue is what stops them
+    // reading like fresh submissions another organizer should approve.
     private var pendingEvents: [MeetupEvent] {
-        snapshot.events.filter { !$0.approved && !$0.hidden }
+        snapshot.events.filter { $0.state == .pending }
     }
     private var pendingMemories: [Memory] {
-        snapshot.memories.filter { !$0.approved && !$0.hidden }
+        snapshot.memories.filter { $0.state == .pending }
     }
     private var pendingSquad: [SquadMember] {
-        snapshot.squad.filter { !$0.approved && !$0.hidden }
+        snapshot.squad.filter { $0.state == .pending }
     }
     private var openReports: [ContentReport] {
         (snapshot.reports ?? []).filter { $0.status == .open }
@@ -39,24 +40,37 @@ struct AdminView: View {
         (snapshot.reports ?? []).filter { $0.status == .reviewed }
     }
 
-    /// Every document a report can point at, mapped to whether it's still on the
-    /// board. A report outlives its target, so a missing id is what tells a card
-    /// to stop offering to remove something that's already gone, and a `false`
-    /// marks content that's been hidden but not deleted.
-    private var targetPublished: [String: Bool] {
-        var map: [String: Bool] = [:]
-        for event in snapshot.events { map[event.id] = event.approved }
-        for memory in snapshot.memories { map[memory.id] = memory.approved }
-        for member in snapshot.squad { map[member.id] = member.approved }
+    /// Every document a report can point at, mapped to where it stands. A report
+    /// outlives its target: a missing id means the content was purged, so a card
+    /// stops offering to act on it, while `.deleted` and `.hidden` tell an
+    /// organizer the takedown already happened.
+    private var targetState: [String: ContentState] {
+        var map: [String: ContentState] = [:]
+        for event in snapshot.events { map[event.id] = event.state }
+        for memory in snapshot.memories { map[memory.id] = memory.state }
+        for member in snapshot.squad { map[member.id] = member.state }
         return map
     }
-    /// Every event, pending and hidden included — admins edit all of them here.
+    /// Every event still on file, deleted ones held back for their own section.
     private var allEvents: [MeetupEvent] {
-        snapshot.events.sorted { $0.date > $1.date }
+        snapshot.events.filter { !$0.deleted }.sorted { $0.date > $1.date }
     }
     /// Every Lore story, newest first — publish, hide and delete live here.
     private var allMemories: [Memory] {
-        snapshot.memories.sorted { $0.date > $1.date }
+        snapshot.memories.filter { !$0.deleted }.sorted { $0.date > $1.date }
+    }
+    /// Soft-deleted content of every kind, for the Deleted section.
+    private var deletedEvents: [MeetupEvent] {
+        snapshot.events.filter(\.deleted).sorted { $0.date > $1.date }
+    }
+    private var deletedMemories: [Memory] {
+        snapshot.memories.filter(\.deleted).sorted { $0.date > $1.date }
+    }
+    private var deletedSquad: [SquadMember] {
+        snapshot.squad.filter(\.deleted)
+    }
+    private var deletedCount: Int {
+        deletedEvents.count + deletedMemories.count + deletedSquad.count
     }
 
     var body: some View {
@@ -83,6 +97,7 @@ struct AdminView: View {
                     queueSections
                     statusSection
                     loreSection
+                    deletedSection
                     groupsSection
                 }
             }
@@ -122,14 +137,14 @@ struct AdminView: View {
             ),
             titleVisibility: .visible
         ) {
-            Button("Delete permanently", role: .destructive) {
+            Button("Reject", role: .destructive) {
                 if let pendingRejection {
                     Task { await reject(pendingRejection) }
                 }
             }
             Button("Cancel", role: .cancel) { pendingRejection = nil }
         } message: {
-            Text("Rejecting deletes \(pendingRejection?.label ?? "this submission"). This can't be undone.")
+            Text("Rejecting takes \(pendingRejection?.label ?? "this submission") off the queue and out of sight. You'll find it under Deleted.")
         }
         .confirmationDialog(
             "Delete the reported content?",
@@ -139,14 +154,14 @@ struct AdminView: View {
             ),
             titleVisibility: .visible
         ) {
-            Button("Delete permanently", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let pendingContentDeletion {
                     Task { await deleteReportedContent(pendingContentDeletion) }
                 }
             }
             Button("Cancel", role: .cancel) { pendingContentDeletion = nil }
         } message: {
-            Text("This deletes \(pendingContentDeletion?.targetLabel ?? "the reported content") and marks the report reviewed. This can't be undone — hide it instead if you might want it back.")
+            Text("\(pendingContentDeletion?.targetLabel ?? "The reported content") disappears for every member right away and the report is marked reviewed. The copy stays under Deleted until you purge it.")
         }
         .confirmationDialog(
             "Hide the reported content?",
@@ -187,21 +202,38 @@ struct AdminView: View {
             )
         }
         .confirmationDialog(
-            "Delete this for good?",
+            "Delete this?",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Delete permanently", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let pendingDeletion {
                     Task { await removeContent(pendingDeletion) }
                 }
             }
             Button("Cancel", role: .cancel) { pendingDeletion = nil }
         } message: {
-            Text("This deletes \(pendingDeletion?.label ?? "it") outright. Hide it instead if you might want it back.")
+            Text("\(pendingDeletion?.label ?? "It") disappears for every member right away. The copy stays under Deleted until you purge it.")
+        }
+        .confirmationDialog(
+            "Purge this from the database?",
+            isPresented: Binding(
+                get: { pendingPurge != nil },
+                set: { if !$0 { pendingPurge = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Purge permanently", role: .destructive) {
+                if let pendingPurge {
+                    Task { await purgeContent(pendingPurge) }
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingPurge = nil }
+        } message: {
+            Text("This removes \(pendingPurge?.label ?? "it") from Firestore. This one can't be undone.")
         }
         .confirmationDialog(
             "Dismiss this report?",
@@ -253,9 +285,10 @@ struct AdminView: View {
     }
 
     private func reportCard(_ report: ContentReport) -> some View {
-        let published = targetPublished[report.targetId]
-        let targetExists = report.targetType.collection != nil && published != nil
-        let isLive = published == true
+        let state = report.targetType.collection == nil
+            ? nil : targetState[report.targetId]
+        let targetExists = state != nil
+        let isLive = state == .live
         let isOpen = report.status == .open
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -265,11 +298,7 @@ struct AdminView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(
-                        reportSubtitle(
-                            report, targetExists: targetExists, isLive: isLive
-                        )
-                    )
+                    Text(reportSubtitle(report, state: state))
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -327,7 +356,7 @@ struct AdminView: View {
                     .disabled(busyId == report.id)
                 }
 
-                if targetExists {
+                if targetExists, state != .deleted {
                     Button {
                         pendingContentDeletion = report
                     } label: {
@@ -360,13 +389,16 @@ struct AdminView: View {
         .opacity(busyId == report.id ? 0.6 : 1)
     }
 
-    private func reportSubtitle(
-        _ report: ContentReport, targetExists: Bool, isLive: Bool
-    ) -> String {
+    private func reportSubtitle(_ report: ContentReport, state: ContentState?) -> String {
         var parts = [report.targetType.label]
         if !report.targetLabel.isEmpty { parts.append(report.targetLabel) }
-        if !report.targetId.isEmpty, !targetExists { parts.append("content already gone") }
-        if targetExists, !isLive { parts.append("hidden from everyone") }
+        if !report.targetId.isEmpty, state == nil { parts.append("content already gone") }
+        switch state {
+        case .hidden: parts.append("hidden from everyone")
+        case .deleted: parts.append("deleted")
+        case .pending: parts.append("not approved yet")
+        case .live, nil: break
+        }
         if let filed = report.createdAt {
             parts.append(filed.formatted(date: .abbreviated, time: .shortened))
         }
@@ -496,7 +528,7 @@ struct AdminView: View {
                             }
                             Spacer(minLength: 0)
                             VStack(alignment: .trailing, spacing: 6) {
-                                VisibilityPill(approved: event.approved, hidden: event.hidden)
+                                ContentStatePill(state: event.state)
                                 StatusPill(status: event.status)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 13, weight: .semibold))
@@ -507,25 +539,11 @@ struct AdminView: View {
                     }
                     .buttonStyle(.plain)
 
-                    TakedownButtons(
-                        isPublished: event.approved,
-                        isBusy: busyId == event.id,
-                        onTogglePublished: {
-                            pendingTakedown = Takedown(
-                                collection: "events",
-                                id: event.id,
-                                label: "“\(event.title)”",
-                                published: !event.approved
-                            )
-                        },
-                        onDelete: {
-                            pendingDeletion = Takedown(
-                                collection: "events",
-                                id: event.id,
-                                label: "“\(event.title)”",
-                                published: false
-                            )
-                        }
+                    moderationButtons(
+                        for: event.state,
+                        collection: "events",
+                        id: event.id,
+                        label: "“\(event.title)”"
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -568,7 +586,7 @@ struct AdminView: View {
                             .foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 0)
-                        VisibilityPill(approved: memory.approved, hidden: memory.hidden)
+                        ContentStatePill(state: memory.state)
                     }
 
                     if !memory.text.isEmpty {
@@ -579,25 +597,11 @@ struct AdminView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    TakedownButtons(
-                        isPublished: memory.approved,
-                        isBusy: busyId == memory.id,
-                        onTogglePublished: {
-                            pendingTakedown = Takedown(
-                                collection: "memories",
-                                id: memory.id,
-                                label: "“\(memory.title)”",
-                                published: !memory.approved
-                            )
-                        },
-                        onDelete: {
-                            pendingDeletion = Takedown(
-                                collection: "memories",
-                                id: memory.id,
-                                label: "“\(memory.title)”",
-                                published: false
-                            )
-                        }
+                    moderationButtons(
+                        for: memory.state,
+                        collection: "memories",
+                        id: memory.id,
+                        label: "“\(memory.title)”"
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -605,6 +609,70 @@ struct AdminView: View {
                 .opacity(busyId == memory.id ? 0.6 : 1)
             }
         }
+    }
+
+    /// Everything an organizer deleted. It's already gone for every member —
+    /// this is where it waits to be restored or purged for good.
+    @ViewBuilder
+    private var deletedSection: some View {
+        SectionHeading(text: "Deleted (\(deletedCount))")
+            .padding(.top, 8)
+
+        if deletedCount == 0 {
+            EmptyNote("Nothing deleted.")
+        } else {
+            Text("Already invisible to every member. Restore brings one back as hidden; purging is the only step that can't be undone.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(deletedEvents) { event in
+                deletedCard(
+                    title: event.title,
+                    subtitle: "Event · \(EventDates.formatShort(event.date))",
+                    collection: "events",
+                    id: event.id
+                )
+            }
+            ForEach(deletedMemories) { memory in
+                deletedCard(
+                    title: memory.title.isEmpty ? "Untitled" : memory.title,
+                    subtitle: "Lore story · by \(memory.author.isEmpty ? "someone" : memory.author)",
+                    collection: "memories",
+                    id: memory.id
+                )
+            }
+            ForEach(deletedSquad) { member in
+                deletedCard(
+                    title: member.name.isEmpty ? "Unnamed" : member.name,
+                    subtitle: "Squad profile",
+                    collection: "squad",
+                    id: member.id
+                )
+            }
+        }
+    }
+
+    private func deletedCard(
+        title: String, subtitle: String, collection: String, id: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+            }
+            moderationButtons(
+                for: .deleted, collection: collection, id: id, label: "“\(title)”"
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 14, cornerRadius: Theme.radiusMedium)
+        .opacity(busyId == id ? 0.6 : 1)
     }
 
     @ViewBuilder
@@ -649,6 +717,50 @@ struct AdminView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// Wires the moderation pair to the confirmation dialogs, so every list
+    /// stages the same four actions the same way.
+    private func moderationButtons(
+        for state: ContentState,
+        collection: String,
+        id: String,
+        label: String
+    ) -> some View {
+        TakedownButtons(
+            state: state,
+            isBusy: busyId == id,
+            onTogglePublished: {
+                pendingTakedown = Takedown(
+                    collection: collection,
+                    id: id,
+                    label: label,
+                    published: state != .live
+                )
+            },
+            onDelete: {
+                pendingDeletion = Takedown(
+                    collection: collection, id: id, label: label, published: false
+                )
+            },
+            onRestore: {
+                Task {
+                    await restoreContent(
+                        Takedown(
+                            collection: collection,
+                            id: id,
+                            label: label,
+                            published: false
+                        )
+                    )
+                }
+            },
+            onPurge: {
+                pendingPurge = Takedown(
+                    collection: collection, id: id, label: label, published: false
+                )
+            }
+        )
     }
 
     // MARK: - Actions
@@ -725,17 +837,46 @@ struct AdminView: View {
         }
     }
 
+    /// Delete: gone for every member immediately, recoverable from Deleted.
     private func removeContent(_ takedown: Takedown) async {
         pendingDeletion = nil
         busyId = takedown.id
         defer { busyId = nil }
         do {
-            try await data.delete(collection: takedown.collection, id: takedown.id)
-            toasts.info("Deleted.")
+            try await data.softDelete(collection: takedown.collection, id: takedown.id)
+            toasts.info("Deleted — gone for everyone, recoverable under Deleted.")
             await load()
             await data.refreshFeed(signedIn: session.isSignedIn)
         } catch {
             toasts.error((error as? LocalizedError)?.errorDescription ?? "Couldn't delete that.")
+        }
+    }
+
+    private func restoreContent(_ takedown: Takedown) async {
+        busyId = takedown.id
+        defer { busyId = nil }
+        do {
+            try await data.restore(collection: takedown.collection, id: takedown.id)
+            toasts.success("Restored — still hidden, publish it when you're ready.")
+            await load()
+            await data.refreshFeed(signedIn: session.isSignedIn)
+        } catch {
+            toasts.error((error as? LocalizedError)?.errorDescription ?? "Couldn't restore that.")
+        }
+    }
+
+    /// The only action here that destroys anything. Deleted content only.
+    private func purgeContent(_ takedown: Takedown) async {
+        pendingPurge = nil
+        busyId = takedown.id
+        defer { busyId = nil }
+        do {
+            try await data.purge(collection: takedown.collection, id: takedown.id)
+            toasts.info("Purged for good.")
+            await load()
+            await data.refreshFeed(signedIn: session.isSignedIn)
+        } catch {
+            toasts.error((error as? LocalizedError)?.errorDescription ?? "Couldn't purge that.")
         }
     }
 
@@ -844,61 +985,85 @@ private struct Takedown: Identifiable {
     let published: Bool
 }
 
-/// Live / Hidden / Awaiting approval, from the `approved` + `hidden` pair.
-private struct VisibilityPill: View {
-    let approved: Bool
-    let hidden: Bool
+/// Live / Hidden / Deleted / Awaiting approval. Live is the unremarkable case,
+/// so it draws nothing.
+private struct ContentStatePill: View {
+    let state: ContentState
 
     var body: some View {
-        if approved {
+        if state == .live {
             EmptyView()
         } else {
-            Text(hidden ? "Hidden" : "Pending")
+            let amber = state == .pending
+            Text(state == .pending ? "Pending" : state.label)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(hidden ? Theme.red : Theme.amberInk)
+                .foregroundStyle(amber ? Theme.amberInk : Theme.red)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background((hidden ? Theme.red.opacity(0.14) : Theme.yellow.opacity(0.22)))
+                .background(amber ? Theme.yellow.opacity(0.22) : Theme.red.opacity(0.14))
                 .clipShape(Capsule())
         }
     }
 }
 
-/// The pair of moderation actions on an event or Lore story: take it off the
-/// board for everyone (reversible), or delete it (not).
+/// The moderation pair on an event or Lore story. What's offered follows the
+/// state: deleted content can only be restored or purged, so a permanent delete
+/// is never one tap away from live content.
 private struct TakedownButtons: View {
-    let isPublished: Bool
+    let state: ContentState
     let isBusy: Bool
     let onTogglePublished: () -> Void
     let onDelete: () -> Void
+    let onRestore: () -> Void
+    let onPurge: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: onTogglePublished) {
-                Text(isPublished ? "Hide from everyone" : "Publish")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Theme.surface2)
-                    .clipShape(Capsule())
+            if state == .deleted {
+                capsule("Restore", tint: Theme.ink, action: onRestore)
+                dangerCapsule("Purge for good", action: onPurge)
+            } else {
+                capsule(
+                    state == .live ? "Hide from everyone" : "Publish",
+                    tint: Theme.ink,
+                    action: onTogglePublished
+                )
+                dangerCapsule("Delete", action: onDelete)
             }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
-
-            Button(action: onDelete) {
-                Text("Delete")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.red)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Theme.surface)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.red.opacity(0.5), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
         }
+    }
+
+    private func capsule(
+        _ title: String, tint: Color, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Theme.surface2)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+    }
+
+    private func dangerCapsule(
+        _ title: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.red)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Theme.surface)
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Theme.red.opacity(0.5), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
     }
 }
 

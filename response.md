@@ -92,7 +92,9 @@ profile — is written with approved=false and stays hidden from all other users
 an organizer approves it in the in-app Admin queue. This is enforced server-side by
 Cloud Firestore Security Rules, not only in the UI: no client can create pre-approved
 content or approve its own submission. Organizers can hide or delete any content in
-the app. Reporting is in the app: every event and story has a Report action, and
+the app; both take it away from every user immediately, and deleted content can be
+restored or purged for good from the Admin queue. Reporting is in the app: every
+event and story has a Report action, and
 More > Report content or a user covers anything else, including reporting a member or
 the person behind a profile. A report takes a reason and optional details, goes only
 to the organizers, and appears in More > Admin queue > Reports, where an organizer

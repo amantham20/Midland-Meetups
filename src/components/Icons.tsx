@@ -46,6 +46,13 @@ export const EyeOffIcon = ({ className }: IconProps) => (
   </Glyph>
 );
 
+export const UndoIcon = ({ className }: IconProps) => (
+  <Glyph className={className}>
+    <path d="M4 9h11a5 5 0 0 1 0 10h-6" />
+    <path d="M8 5L4 9l4 4" />
+  </Glyph>
+);
+
 export const PlusIcon = ({ className }: IconProps) => (
   <Glyph className={className}>
     <path d="M12 5v14M5 12h14" />

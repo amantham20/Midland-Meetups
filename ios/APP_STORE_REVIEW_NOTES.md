@@ -112,11 +112,14 @@ points at from every user, deletes it, or dismisses the report. A report keeps i
 target's title, so the queue still reads after the content is gone.
 
 Taking content down, in both apps. Organizers hide or delete any event, Lore story or
-squad profile from **Admin → Events / Lore Letter / Reports**. Hiding writes
-`approved: false`, the same flag that gates a brand-new submission, so the read rule
-in [firestore.rules](../firestore.rules) — not just the UI — puts it out of every
-member's reach; it's reversible, which is what makes it the right first move on a
-report. Deleting removes the document outright.
+squad profile from **Admin → Events / Lore Letter / Reports**. Both actions write
+`approved: false` — the same flag that gates a brand-new submission — so the read
+rule in [firestore.rules](../firestore.rules), not just the UI, puts the content out
+of every member's reach the moment an organizer acts. Deleting is a soft delete: it
+disappears for everyone immediately, and the record waits under **Admin → Deleted**,
+where an organizer can restore it or purge it from the database for good. Nothing an
+organizer can do in one tap destroys data, which is what makes acting on a report the
+safe default rather than a decision to weigh.
 
 [firestore.rules](../firestore.rules) makes the queue write-only for members:
 creating one requires an account and is pinned to `request.auth.uid` with

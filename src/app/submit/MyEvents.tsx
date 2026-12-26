@@ -107,7 +107,13 @@ export function MyEvents({ groups }: { groups: AudienceGroup[] }) {
 
   const current = feed && feed.uid === user?.uid ? feed : null;
   const loading = !current;
-  const events = useMemo(() => current?.events ?? [], [current]);
+  // A soft-deleted event is still readable by the account that submitted it —
+  // the rules key that off `createdBy`, not `approved`. Nobody should be shown
+  // something an organizer deleted, its author included.
+  const events = useMemo(
+    () => (current?.events ?? []).filter((e) => !e.deleted),
+    [current],
+  );
   const error = current?.error ?? null;
 
   const labels = useMemo(() => groupNameMap(groups), [groups]);

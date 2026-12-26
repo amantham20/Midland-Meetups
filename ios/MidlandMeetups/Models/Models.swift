@@ -24,9 +24,52 @@ enum RsvpStatus: String, Codable, Hashable {
     case notGoing = "not-going"
 }
 
+/// Where a moderated document stands. `approved` is the field the security
+/// rules and the public feeds actually read; `hidden` and `deleted` only say
+/// which organizer action put it in that state, which is what these labels are.
+/// Mirrors `contentState()` in `src/lib/types.ts`.
+enum ContentState: Hashable {
+    case live
+    case hidden
+    case deleted
+    case pending
+
+    var label: String {
+        switch self {
+        case .live: return "Live"
+        case .hidden: return "Hidden"
+        case .deleted: return "Deleted"
+        case .pending: return "Awaiting approval"
+        }
+    }
+
+    init(approved: Bool, hidden: Bool, deleted: Bool) {
+        // deleted wins: a soft delete also sets approved=false and hidden=true.
+        if deleted {
+            self = .deleted
+        } else if approved {
+            self = .live
+        } else {
+            self = hidden ? .hidden : .pending
+        }
+    }
+}
+
+protocol Moderatable {
+    var approved: Bool { get }
+    var hidden: Bool { get }
+    var deleted: Bool { get }
+}
+
+extension Moderatable {
+    var state: ContentState {
+        ContentState(approved: approved, hidden: hidden, deleted: deleted)
+    }
+}
+
 // MARK: - Event
 
-struct MeetupEvent: Identifiable, Hashable {
+struct MeetupEvent: Identifiable, Hashable, Moderatable {
     var id: String
     var title: String
     /// Display name of the host, tagged member or free text.
@@ -48,6 +91,10 @@ struct MeetupEvent: Identifiable, Hashable {
     /// *why*, so the review queue doesn't offer a pulled event back up as a new
     /// submission. See `DataStore.setContentPublished`.
     var hidden: Bool
+    /// Deleted by an organizer. A soft delete: the document stays in Firestore
+    /// (also with `approved == false`, so it's gone for every member) until
+    /// someone purges it from Admin. See `DataStore.softDelete`.
+    var deleted: Bool
     /// Audience group slugs. Empty = visible to everyone.
     var tags: [String]
     var createdBy: String?
@@ -65,6 +112,7 @@ struct MeetupEvent: Identifiable, Hashable {
         statusNote = document.string("statusNote")
         approved = document.bool("approved")
         hidden = document.bool("hidden")
+        deleted = document.bool("deleted")
         tags = document.stringArray("tags")
         createdBy = document.optionalString("createdBy")
     }
@@ -80,7 +128,7 @@ struct HostCandidate: Identifiable, Hashable {
 
 // MARK: - Lore
 
-struct Memory: Identifiable, Hashable {
+struct Memory: Identifiable, Hashable, Moderatable {
     var id: String
     var title: String
     var author: String
@@ -89,6 +137,8 @@ struct Memory: Identifiable, Hashable {
     var approved: Bool
     /// Taken down by an organizer — see `MeetupEvent.hidden`.
     var hidden: Bool
+    /// Soft-deleted by an organizer — see `MeetupEvent.deleted`.
+    var deleted: Bool
     var createdBy: String?
 
     init(document: FirestoreDocument) {
@@ -99,13 +149,14 @@ struct Memory: Identifiable, Hashable {
         text = document.string("text")
         approved = document.bool("approved")
         hidden = document.bool("hidden")
+        deleted = document.bool("deleted")
         createdBy = document.optionalString("createdBy")
     }
 }
 
 // MARK: - Squad
 
-struct SquadMember: Identifiable, Hashable {
+struct SquadMember: Identifiable, Hashable, Moderatable {
     var id: String
     var name: String
     var occupation: String
@@ -123,6 +174,8 @@ struct SquadMember: Identifiable, Hashable {
     var approved: Bool
     /// Taken down by an organizer — see `MeetupEvent.hidden`.
     var hidden: Bool
+    /// Soft-deleted by an organizer — see `MeetupEvent.deleted`.
+    var deleted: Bool
 
     init(document: FirestoreDocument) {
         id = document.id
@@ -141,6 +194,7 @@ struct SquadMember: Identifiable, Hashable {
         photoUrl = document.string("photoUrl")
         approved = document.bool("approved")
         hidden = document.bool("hidden")
+        deleted = document.bool("deleted")
     }
 }
 

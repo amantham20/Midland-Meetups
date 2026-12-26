@@ -25,7 +25,7 @@ Progressive Web App rewrite of the Midland Meetups bulletin board.
 | Sign-in | Firebase Auth — Email/Password |
 | Report content or a user | Firestore `reports` — a Report action on every event and Lore story, plus `/report` (web) and More → Report (iOS) |
 | Admin queue | `/admin` — approve/reject + edit any event end to end, and work the report queue (bootstrap UID and/or admin claim) |
-| Hide or delete content | Organizers take an event, Lore story or profile off the board for every member (`approved: false` + `hidden: true`), or delete it outright — `/admin` → Events / Lore / Reports, and the same actions on iOS |
+| Hide or delete content | Organizers take an event, Lore story or profile off the board for every member — every takedown writes `approved: false`, so the rules enforce it. Delete is a soft delete: recoverable from Admin → Deleted until purged |
 | PWA install | Web App Manifest + service worker via next-pwa |
 | Event reminders | FCM tokens + Next.js `/api/cron/reminders` (Vercel Cron or any external cron) |
 | Admin claim | Next.js `/api/admin/claim` (optional; bootstrap UIDs already in rules) |
@@ -160,6 +160,7 @@ FCM still needs a VAPID key and users who enabled reminders in the app.
 | statusNote | string | shown with status flags |
 | approved | boolean | public only when `true` |
 | hidden | boolean | `true` when an organizer took it down (always with `approved: false`) — see below |
+| deleted, deletedAt | boolean, timestamp | `true` once an organizer deleted it; the document survives until it's purged |
 | createdBy | string | Auth UID — also who may edit the event |
 | reminderSent | boolean | set by cron after FCM send; cleared when a host moves the date/time |
 | updatedAt | timestamp | stamped on every edit |
@@ -170,33 +171,55 @@ own event — rules pin every other field, so a host can't self-approve one or
 take it over from the account that submitted it. Admins edit anything, on any
 event, from **Admin → Events**.
 
-### Hiding vs deleting
+### Hiding, deleting and purging
 
-Organizers have two ways to take something off the board, on `events`,
-`memories` and `squad` alike:
+Every organizer takedown on `events`, `memories` and `squad` works the same way:
+**it writes `approved: false`, and that is the thing that removes the content for
+everyone.** The public feeds query `approved == true` and the Firestore read rule
+enforces the same condition, so a taken-down document isn't merely filtered in
+the client — no member, in any audience group, on web or iOS, can read it. The
+day-before reminder stops firing for it too.
 
-- **Hide** writes `approved: false` + `hidden: true`. That's what removes it for
-  every member: the public feeds query `approved == true` and the read rule
-  enforces the same condition, so a hidden document isn't merely filtered in the
-  client — nobody outside the organizers and its own author can read it, in any
-  audience group, on web or iOS. Reversible from **Admin → Events / Lore /
-  Squad**, and the day-before reminder stops firing for a hidden event.
-- **Delete** removes the document. Not reversible; RSVPs for a deleted event are
-  left behind as orphans (rules only let each member delete their own).
+What differs is only how recoverable it is:
 
-`hidden` exists purely to separate "an organizer pulled this" from "nobody has
-reviewed this yet" — without it, hiding would drop the item back into the review
-queue looking like a fresh submission. Nothing queries on it; it drives labels
-and filters only. Only admins can write it (`hostEditableKeysOnly()` leaves it
-out for events, and a memory's author may only touch `author`).
+| Action | Writes | Undo |
+|--------|--------|------|
+| **Hide** | `approved: false`, `hidden: true` | Publish |
+| **Delete** | the above plus `deleted: true`, `deletedAt` | Restore (comes back hidden), or Publish |
+| **Purge** | removes the document | none — the only destructive step |
+
+Delete is a **soft delete**: nothing leaves the database on the organizer's
+click, so a misfire costs a restore rather than the content, and an open report
+still has the thing it points at. Purge is offered only on content that is
+already deleted, from **Admin → Deleted**, so it can never be the first click.
+Rejecting a submission in the review queue is a soft delete too.
+
+`hidden` and `deleted` never gate reads themselves; they only separate "an
+organizer pulled this" from "nobody has reviewed this yet", which is what keeps a
+takedown out of the review queue instead of looking like a fresh submission.
+Nothing queries on them — they drive labels and filters. Members can't write
+them: `hostEditableKeysOnly()` leaves them out for events, a memory's author may
+only touch `author`, and `takedownMarksUnchanged()` pins them on `squad`.
+
+Two things this does **not** do:
+
+- **The author of a soft-deleted event can still read it.** The events read rule
+  admits `createdBy == request.auth.uid`, and narrowing that would break the
+  `where("createdBy", ...)` query behind *your events* for anyone with a deleted
+  one (Firestore fails a query outright when a single matched document is
+  unreadable). Both clients filter `deleted` out of that list instead — it's
+  hidden in the UI, not by the rules.
+- **RSVPs outlive a purged event.** Rules only let each member delete their own,
+  so an admin can't cascade; orphans never render, since the RSVPs page joins
+  against approved events.
 
 ### `memories/{id}`
 
-`title`, `author`, `date`, `text`, `approved`, `hidden`, `createdBy`
+`title`, `author`, `date`, `text`, `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 ### `squad/{id}`
 
-`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `hidden`, `createdBy`
+`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and stores base64 on the document. Client caches (memory + `sessionStorage` + Firestore persistent cache) avoid rebuilding/re-fetching on every visit.
 
@@ -223,8 +246,8 @@ Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and s
 Write-only for members: reporting needs an account so the collection isn't an
 open write endpoint, and **only admins can read** — a reporter can't read back
 even their own report. Admins mark a report reviewed, hide or delete what it
-points at, or dismiss it; hiding is the usual first move, since it takes the
-content off the board for everyone while leaving the evidence in place. The
+points at, or dismiss it. Both hiding and deleting take the content off the
+board for everyone while leaving the evidence in place — deleting is soft. The
 published fallback is the address in the Terms.
 
 ### `fcmTokens/{token}`
