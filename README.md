@@ -23,8 +23,11 @@ Progressive Web App rewrite of the Midland Meetups bulletin board.
 | Tag a host | Pick a squad member instead of typing a name — they can then edit the event too |
 | Edit your own events | Submitter and tagged host edit from `/submit` or the event dialog; admins edit any event from `/admin` → Events |
 | Sign-in | Firebase Auth — Email/Password |
-| Report content or a user | Firestore `reports` — a Report action on every event, story and profile, plus `/report` (web) and More → Report (iOS) |
+| Report content or a user | Firestore `reports` — a Report action on every event and Lore story, plus `/report` (web) and More → Report (iOS) |
+| Invite links | `/invite/<eventId>` — one per event, shared from the event, `/submit` or the iOS app. Opens the **App Clip** on an iPhone, the app if it's installed, and this web page on Android/desktop; a guest signs up and RSVPs in one form (§11) |
+| iMessage app | Pick an event inside a conversation and send it as a card people RSVP to without leaving Messages, or as an invite link (§11) |
 | Admin queue | `/admin` — approve/reject + edit any event end to end, and work the report queue (bootstrap UID and/or admin claim) |
+| Hide or delete content | Organizers take an event, Lore story or profile off the board for every member — every takedown writes `approved: false`, so the rules enforce it. Delete is a soft delete: recoverable from Admin → Deleted until purged |
 | PWA install | Web App Manifest + service worker via next-pwa |
 | Event reminders | FCM tokens + Next.js `/api/cron/reminders` (Vercel Cron or any external cron) |
 | Admin claim | Next.js `/api/admin/claim` (optional; bootstrap UIDs already in rules) |
@@ -158,6 +161,8 @@ FCM still needs a VAPID key and users who enabled reminders in the app.
 | status | string | `confirmed` \| `rain-delay` \| `canceled` \| `relocated` |
 | statusNote | string | shown with status flags |
 | approved | boolean | public only when `true` |
+| hidden | boolean | `true` when an organizer took it down (always with `approved: false`) — see below |
+| deleted, deletedAt | boolean, timestamp | `true` once an organizer deleted it; the document survives until it's purged |
 | createdBy | string | Auth UID — also who may edit the event |
 | reminderSent | boolean | set by cron after FCM send; cleared when a host moves the date/time |
 | updatedAt | timestamp | stamped on every edit |
@@ -168,13 +173,55 @@ own event — rules pin every other field, so a host can't self-approve one or
 take it over from the account that submitted it. Admins edit anything, on any
 event, from **Admin → Events**.
 
+### Hiding, deleting and purging
+
+Every organizer takedown on `events`, `memories` and `squad` works the same way:
+**it writes `approved: false`, and that is the thing that removes the content for
+everyone.** The public feeds query `approved == true` and the Firestore read rule
+enforces the same condition, so a taken-down document isn't merely filtered in
+the client — no member, in any audience group, on web or iOS, can read it. The
+day-before reminder stops firing for it too.
+
+What differs is only how recoverable it is:
+
+| Action | Writes | Undo |
+|--------|--------|------|
+| **Hide** | `approved: false`, `hidden: true` | Publish |
+| **Delete** | the above plus `deleted: true`, `deletedAt` | Restore (comes back hidden), or Publish |
+| **Purge** | removes the document | none — the only destructive step |
+
+Delete is a **soft delete**: nothing leaves the database on the organizer's
+click, so a misfire costs a restore rather than the content, and an open report
+still has the thing it points at. Purge is offered only on content that is
+already deleted, from **Admin → Deleted**, so it can never be the first click.
+Rejecting a submission in the review queue is a soft delete too.
+
+`hidden` and `deleted` never gate reads themselves; they only separate "an
+organizer pulled this" from "nobody has reviewed this yet", which is what keeps a
+takedown out of the review queue instead of looking like a fresh submission.
+Nothing queries on them — they drive labels and filters. Members can't write
+them: `hostEditableKeysOnly()` leaves them out for events, a memory's author may
+only touch `author`, and `takedownMarksUnchanged()` pins them on `squad`.
+
+Two things this does **not** do:
+
+- **The author of a soft-deleted event can still read it.** The events read rule
+  admits `createdBy == request.auth.uid`, and narrowing that would break the
+  `where("createdBy", ...)` query behind *your events* for anyone with a deleted
+  one (Firestore fails a query outright when a single matched document is
+  unreadable). Both clients filter `deleted` out of that list instead — it's
+  hidden in the UI, not by the rules.
+- **RSVPs outlive a purged event.** Rules only let each member delete their own,
+  so an admin can't cascade; orphans never render, since the RSVPs page joins
+  against approved events.
+
 ### `memories/{id}`
 
-`title`, `author`, `date`, `text`, `approved`, `createdBy`
+`title`, `author`, `date`, `text`, `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 ### `squad/{id}`
 
-`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `createdBy`
+`name`, `occupation`, `age`, `gender`, `socialLink`, `bio`, `photoBase64`, `photoMimeType`, `photoUrl` (legacy/empty), `approved`, `hidden`, `deleted`, `deletedAt`, `createdBy`
 
 Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and stores base64 on the document. Client caches (memory + `sessionStorage` + Firestore persistent cache) avoid rebuilding/re-fetching on every visit.
 
@@ -200,8 +247,10 @@ Photos are **not** in Cloud Storage. The browser compresses to ~320px JPEG and s
 
 Write-only for members: reporting needs an account so the collection isn't an
 open write endpoint, and **only admins can read** — a reporter can't read back
-even their own report. Admins mark a report reviewed, delete what it points at,
-or dismiss it. The published fallback is the address in the Terms.
+even their own report. Admins mark a report reviewed, hide or delete what it
+points at, or dismiss it. Both hiding and deleting take the content off the
+board for everyone while leaving the evidence in place — deleting is soft. The
+published fallback is the address in the Terms.
 
 ### `fcmTokens/{token}`
 
@@ -257,7 +306,15 @@ If env keys are missing, pages show a **Connect Firebase** notice instead of cra
 `ios/` is a native SwiftUI app for the same Firestore project — not a web view. It
 shares no code with the Next.js app; the domain types, audience rules, and date
 helpers are ported to Swift, and the design tokens from `globals.css` are ported to
-`ios/MidlandMeetups/Design/Theme.swift`.
+`ios/Shared/Design/Theme.swift`.
+
+The project has three targets: **MidlandMeetups** (the app), **MidlandMeetupsClip**
+(the App Clip that invite links open) and **MidlandMeetupsMessages** (the iMessage
+app) — see §11 for the last two. `ios/Shared/` is compiled into all three —
+networking, models, session, theme, the invite and RSVP views; `ios/MidlandMeetups/`,
+`ios/MidlandMeetupsClip/` and `ios/MidlandMeetupsMessages/` are each target's own
+screens. Keep `Shared/` lean: everything in it counts against the App Clip's size
+limit.
 
 **Why REST instead of the Firebase iOS SDK.** That SDK needs a
 `GoogleService-Info.plist` from an *iOS* app registered in the Firebase console;
@@ -273,7 +330,7 @@ dependencies, no CocoaPods, no SwiftPM.
 ```
 
 That reads `.env.local` (it finds the main checkout automatically when you're in a
-git worktree) and writes `ios/MidlandMeetups/Config/Firebase.plist`, which is
+git worktree) and writes `ios/Shared/Config/Firebase.plist`, which is
 gitignored just like `.env.local`. Without it the app shows the same **Connect
 Firebase** notice the web app does. Then open `ios/MidlandMeetups.xcodeproj` and run,
 or from the command line:
@@ -292,8 +349,8 @@ xcodebuild -project ios/MidlandMeetups.xcodeproj -scheme MidlandMeetups -destina
 | `/squad` | Squad tab — member grid, join/edit your profile with a photo picker |
 | `/submit` | More → Submit an Event, your own submissions with Edit, and the **+** on Happenings |
 | `/login` | More → Sign in (Identity Toolkit REST; session in the keychain) |
-| `/admin` | More → Admin queue — approvals, full edit on any event, audience groups, reports |
-| `/report` | More → Report content or a user, plus a Report action on every event, story and profile |
+| `/admin` | More → Admin queue — approvals, full edit on any event, hide/delete on events and Lore stories, audience groups, reports |
+| `/report` | More → Report content or a user, plus a Report action on every event and Lore story |
 | Game link | More → Game (opens in the browser) |
 
 Native additions: **Add to Calendar** writes straight into the user's calendar via
@@ -311,6 +368,109 @@ pull-to-refresh.
 - **Admin email → uid linking is web-only.** That path calls a `firebase-admin`
   Next.js route, and the app has no server. Squad ownership in `firestore.rules` is
   matched by email, so admin editing works regardless.
+
+---
+
+## 11. Invite links, the App Clip & iMessage
+
+Every event has one invite link: `https://<your-site>/invite/<eventId>`. The
+**Invite people** button (event dialog, `/submit`, and the iOS event screen) puts
+it in the share sheet. What happens when someone taps it in a message:
+
+| Their device | What opens |
+|---|---|
+| iPhone, app not installed | The **App Clip** — a card slides up over Messages/Safari with the event and a three-field "I'm going" form. No App Store trip. |
+| iPhone, app installed | The app, straight to that event (universal link). |
+| Android, desktop, anything else | The `/invite/<eventId>` web page, with the same form. Nothing to configure — it's just a URL. |
+
+There is **one** App Clip, not one per event — Apple ships an App Clip as part of
+the app, and it reads the event id out of whichever link launched it. So creating
+an event needs no extra step: the link exists the moment the event does.
+
+**Approval still applies.** A link to an event that hasn't been approved shows
+"This invite isn't live yet" to everyone except its host, and starts working the
+moment an organizer approves it. An invite link is also the one way to see an
+audience-tagged event without being in the group — being sent the link is the
+invitation.
+
+### What the RSVP form remembers
+
+- **Sign-in:** once someone has joined, later invites are one tap.
+- **Name and email:** saved on the device as they're typed, on iOS and the web, and
+  kept after signing out. Deleting the account in the iOS app clears them there.
+- **Password:** never saved by us. iOS and the browser offer to save and fill it. The
+  `webcredentials` entries in the association file and entitlements let one saved
+  password work on the site, in the app and in the App Clip.
+
+### Sending invites from iMessage
+
+The app brings an iMessage app with it. In any conversation, tap **+** →
+**Midland Meetups**, pick an event, and send it one of two ways:
+
+| Button | What it sends | Who it's for |
+|---|---|---|
+| **Send card** | An interactive card. Tapping it opens the event inside Messages, with the RSVP buttons. | People who have the app. On an iPhone without it, tapping offers the App Store; a Mac opens the web page; a green-bubble chat gets a picture and the link. |
+| **Send link** | The ordinary invite link. | Everyone: the App Clip on an iPhone, the web page on Android and desktop. |
+
+Once someone has RSVPed from a card, **Tell the chat** puts an updated card ("Sam is
+going") in the input field. The RSVP itself is saved either way. Nothing is ever sent
+until the person presses send.
+
+An RCS or SMS chat, which includes any group with one Android member, can't show
+interactive cards to anyone in it. Use **Send link** there.
+
+The list holds every upcoming event that person can see, under the same audience
+rules as Happenings. **Send link** stays hidden until `INVITE_DOMAIN` is set, because
+the link would go nowhere.
+
+The app and the iMessage app share one sign-in, through the keychain access group
+`com.midlandmeetups.shared` in both entitlements files. A session from before the
+iMessage app existed moves into that group the first time the updated app is opened,
+so until then a member looks signed out in Messages.
+
+### One-time setup
+
+None of this works until the site and the app are told about each other.
+
+1. **Set the domain.** In Xcode: project → Build Settings → `INVITE_DOMAIN` →
+   your production host, no scheme (e.g. `meetups.example.com`). It's defined once
+   at the project level and feeds the associated domains and every link the app, the
+   clip and the iMessage app share. It is set to `midland-meetups.vercel.app`; change it if the site moves.
+2. **Deploy the web app** to that domain. Check that
+   `https://<domain>/.well-known/apple-app-site-association` returns JSON listing
+   `6X7Z8YT87M.com.midlandmeetups.app.Clip`. (If you fork under another team or
+   bundle id, set `APPLE_TEAM_ID` / `IOS_BUNDLE_ID` on the host.)
+3. **Register the App Clip and the iMessage app.** Opening the project with
+   automatic signing creates the `com.midlandmeetups.app.Clip` and
+   `com.midlandmeetups.app.Messages` identifiers and enables Associated Domains
+   where it's needed. Archive the **MidlandMeetups** scheme — both are embedded in
+   it — and upload.
+4. **App Store Connect** → your app version → **App Clip**: add the header image
+   (1800×1200), subtitle and action ("Open"). That's the *default App Clip
+   experience*, and it's what Messages and Safari show for invite links. An
+   advanced experience is only needed for QR/NFC codes.
+5. **After the app is live**, set `NEXT_PUBLIC_IOS_APP_STORE_ID` (the numeric id
+   from the App Store URL) on the web host. The invite page's
+   `apple-itunes-app` tag then names the app as well as the clip.
+
+App Clips only launch from links once the app version containing them is
+**approved and released** (or via TestFlight's App Clip invocation list). Until
+then every iPhone gets the web page, which works on its own.
+
+### Testing without shipping
+
+- **Simulator / device from Xcode:** run the **MidlandMeetupsClip** scheme. Its
+  `_XCAppClipURL` environment variable (Edit Scheme → Run → Arguments) is the
+  link it pretends to have been opened with — put a real event id in it.
+- **On a device:** Settings → Developer → Local Experiences → register your
+  invite URL prefix with the clip's bundle id, then open a link from Messages.
+- **Web:** just open `/invite/<eventId>` in a phone-sized browser window.
+
+A guest who signs up in the clip and later installs the app should stay signed
+in: the session lives in the keychain under a service name both targets share,
+and iOS (15.4+) hands an App Clip's keychain items to its app on install. That
+hand-off can only be exercised with a TestFlight or App Store build, so confirm
+it there.
 
 ---
 

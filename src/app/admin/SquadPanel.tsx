@@ -11,8 +11,18 @@ import {
   UsersIcon,
 } from "@/components/Icons";
 import { groupsForEmail, normalizeEmail } from "@/lib/audience";
-import type { AudienceGroup, SquadMember } from "@/lib/types";
-import { EmptyState, FilterChips, SectionHeading, Toggle } from "./ui";
+import {
+  contentState,
+  type AudienceGroup,
+  type SquadMember,
+} from "@/lib/types";
+import {
+  ContentStateBadge,
+  EmptyState,
+  FilterChips,
+  SectionHeading,
+  Toggle,
+} from "./ui";
 
 export type SquadDraft = {
   name: string;
@@ -38,7 +48,7 @@ export function draftFromMember(m: SquadMember): SquadDraft {
   };
 }
 
-type Filter = "all" | "live" | "pending" | "no-email";
+type Filter = "all" | "live" | "hidden" | "pending" | "deleted" | "no-email";
 
 export function SquadPanel({
   squad,
@@ -61,10 +71,12 @@ export function SquadPanel({
 
   const counts = useMemo(
     () => ({
-      all: squad.length,
-      live: squad.filter((m) => m.approved).length,
-      pending: squad.filter((m) => !m.approved).length,
-      noEmail: squad.filter((m) => !m.email).length,
+      all: squad.filter((m) => !m.deleted).length,
+      live: squad.filter((m) => contentState(m) === "live").length,
+      hidden: squad.filter((m) => contentState(m) === "hidden").length,
+      pending: squad.filter((m) => contentState(m) === "pending").length,
+      deleted: squad.filter((m) => contentState(m) === "deleted").length,
+      noEmail: squad.filter((m) => !m.deleted && !m.email).length,
     }),
     [squad],
   );
@@ -72,8 +84,14 @@ export function SquadPanel({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return squad.filter((m) => {
-      if (filter === "live" && !m.approved) return false;
-      if (filter === "pending" && m.approved) return false;
+      const state = contentState(m);
+      // Deleted is its own view — it never pads the others.
+      if (filter === "deleted" ? state !== "deleted" : state === "deleted") {
+        return false;
+      }
+      if (filter === "live" && state !== "live") return false;
+      if (filter === "hidden" && state !== "hidden") return false;
+      if (filter === "pending" && state !== "pending") return false;
       if (filter === "no-email" && m.email) return false;
       if (!q) return true;
       return [m.name, m.email, m.occupation, m.bio]
@@ -113,6 +131,7 @@ export function SquadPanel({
         email,
         takenBy:
           owner && owner.id !== editingId ? owner.name || "Unnamed" : null,
+        takenDeleted: Boolean(owner?.deleted),
       })),
     [emailChoices, editingId],
   );
@@ -130,7 +149,9 @@ export function SquadPanel({
     if (!editing || !draft) return null;
     const next = normalizeEmail(draft.email);
     if (!next || next === normalizeEmail(editing.email)) return null;
-    return editingChoices.find((c) => c.email === next)?.takenBy ?? null;
+    const held = editingChoices.find((c) => c.email === next);
+    if (!held?.takenBy) return null;
+    return { name: held.takenBy, deleted: held.takenDeleted };
   }, [editing, draft, editingChoices]);
 
   function startEdit(m: SquadMember) {
@@ -184,7 +205,9 @@ export function SquadPanel({
           options={[
             { value: "all", label: "All", count: counts.all },
             { value: "live", label: "Live", count: counts.live },
+            { value: "hidden", label: "Hidden", count: counts.hidden },
             { value: "pending", label: "Pending", count: counts.pending },
+            { value: "deleted", label: "Deleted", count: counts.deleted },
             { value: "no-email", label: "No email", count: counts.noEmail },
           ]}
         />
@@ -225,11 +248,7 @@ export function SquadPanel({
                       <h3 className="truncate font-display text-base font-bold text-ink">
                         {m.name || "Unnamed"}
                       </h3>
-                      {m.approved ? (
-                        <span className="badge badge-green">Live</span>
-                      ) : (
-                        <span className="badge badge-amber">Pending</span>
-                      )}
+                      <ContentStateBadge state={contentState(m)} />
                     </div>
                     <p className="truncate text-sm text-muted">
                       {[m.occupation, m.age, m.gender]
@@ -273,7 +292,13 @@ export function SquadPanel({
                     disabled={busy}
                     onClick={() => void onSetApproved(m, !m.approved)}
                   >
-                    {busy ? "Saving…" : m.approved ? "Unpublish" : "Publish"}
+                    {busy
+                      ? "Saving…"
+                      : m.approved
+                        ? "Unpublish"
+                        : m.deleted
+                          ? "Restore & publish"
+                          : "Publish"}
                   </button>
                 </div>
               </article>
@@ -450,9 +475,9 @@ function EmailField({
   value: string;
   onChange: (next: string) => void;
   /** Sorted known emails; `takenBy` names the profile already using it. */
-  choices: { email: string; takenBy: string | null }[];
+  choices: { email: string; takenBy: string | null; takenDeleted: boolean }[];
   /** Profile already holding this address — set only when it's someone else's. */
-  conflict: string | null;
+  conflict: { name: string; deleted: boolean } | null;
 }) {
   const [custom, setCustom] = useState(false);
 
@@ -495,6 +520,7 @@ function EmailField({
             {taken.map((c) => (
               <option key={c.email} value={c.email} disabled>
                 {c.email} — {c.takenBy}
+                {c.takenDeleted ? " (deleted)" : ""}
               </option>
             ))}
           </optgroup>
@@ -515,7 +541,9 @@ function EmailField({
       {conflict && (
         <p className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-red-ink">
           <AlertIcon className="mt-px h-3.5 w-3.5 shrink-0" />
-          Already on {conflict}&apos;s profile — clear it there first, or one
+          Already on {conflict.name}&apos;s
+          {conflict.deleted ? " deleted profile — clear or purge that one" : " profile — clear it there"}{" "}
+          first{conflict.deleted ? " (see the Deleted filter)" : ""}, or one
           sign-in would land on the wrong profile.
         </p>
       )}

@@ -34,7 +34,10 @@ permission prompt. Suggested take, in order:
 8. Any event → **Report this event** → pick a reason → **Send report**, then as the
    organizer, More → Admin queue → **Reports** → **Mark reviewed** or **Delete
    content**. This is the reporting mechanism Apple asks to see.
-9. More → **Delete account** → the confirmation alert → the account is gone and the
+9. Messages → a conversation → **+** → Midland Meetups → **Send card** on an event →
+   send it → tap the card → **I'm going** → **Tell the chat**. Use a test
+   conversation: no real names or phone numbers on screen.
+10. More → **Delete account** → the confirmation alert → the account is gone and the
    app drops back to signed out. Use a throwaway account for this take.
 
 **The site URL** for the privacy and terms links. The deployed domain is not
@@ -96,20 +99,30 @@ requirement, and the reply leads with it. 1.2 also asks for a mechanism to repor
 content and a mechanism to block abusive users; **reporting now ships, blocking does
 not.**
 
-Reporting, in both apps. A **Report** action sits on the event detail, on each Lore
-story, and on every squad profile but your own — reporting a profile is how you
-report the person behind it. The always-available path is **More → Report content or
-a user** on iOS and `/report` on the web (linked in the footer), for anything with no
-single document to attach to. The sheet takes a reason from a fixed list plus
-optional details, and every screen also offers the mail fallback to hey@amantham.com
-prefilled with what's being reported. Files:
+Reporting, in both apps. A **Report** action sits on the event detail and on each
+Lore story. The always-available path is **More → Report content or a user** on iOS
+and `/report` on the web (linked in the footer) — that's the one that covers a member
+or the person behind a profile, along with anything else that has no single document
+to attach to. The sheet takes a reason from a fixed list plus optional details, and
+every screen also offers the mail fallback to hey@amantham.com prefilled with what's
+being reported. Files:
 [ReportSheet.swift](MidlandMeetups/Features/Report/ReportSheet.swift) and
 [ReportDialog.tsx](../src/components/ReportDialog.tsx).
 
 Reports land in `reports` and surface in the in-app organizer queue — Admin →
-Reports on both platforms — where an organizer marks one reviewed, deletes what it
-points at, or dismisses it. A report keeps its target's title, so the queue still
-reads after the content is gone.
+Reports on both platforms — where an organizer marks one reviewed, hides what it
+points at from every user, deletes it, or dismisses the report. A report keeps its
+target's title, so the queue still reads after the content is gone.
+
+Taking content down, in both apps. Organizers hide or delete any event, Lore story or
+squad profile from **Admin → Events / Lore Letter / Reports**. Both actions write
+`approved: false` — the same flag that gates a brand-new submission — so the read
+rule in [firestore.rules](../firestore.rules), not just the UI, puts the content out
+of every member's reach the moment an organizer acts. Deleting is a soft delete: it
+disappears for everyone immediately, and the record waits under **Admin → Deleted**,
+where an organizer can restore it or purge it from the database for good. Nothing an
+organizer can do in one tap destroys data, which is what makes acting on a report the
+safe default rather than a decision to weigh.
 
 [firestore.rules](../firestore.rules) makes the queue write-only for members:
 creating one requires an account and is pinned to `request.auth.uid` with
@@ -154,7 +167,25 @@ for `INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription`:
 must be tested on a physical iPad and needs iPad screenshots. If iPad support is not
 intended, drop it to `"1"` before submitting.
 
-### 6. Screenshots — Guideline 2.3.3
+### 6. iMessage app metadata — Guideline 4.4
+
+The app now carries an iMessage app, which App Store Connect lists separately.
+
+- Upload at least one screenshot in the **iMessage App** section of the version page
+  ([how](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-imessage-app-information/)).
+  Developers report that submission is blocked without one. Apple asks for made-up
+  accounts and no phone numbers in anything showing a conversation.
+- Mention the iMessage app in the App Store description. Guideline 4.4 asks for
+  extensions to be disclosed there.
+
+### 7. ~~No privacy manifest~~ — **DONE**
+
+[PrivacyInfo.xcprivacy](Shared/PrivacyInfo.xcprivacy) declares why the app, the App
+Clip and the iMessage app read `UserDefaults`; Apple can refuse uploads without it. It
+doesn't list the data the app collects. That is declared by hand under **App
+Privacy** in App Store Connect.
+
+### 8. Screenshots — Guideline 2.3.3
 
 Apple called this out in the same message. Make sure the store screenshots show
 Happenings, an event detail with RSVPs, Lore and Squad in use — not the sign-in

@@ -116,12 +116,24 @@ service cloud.firestore {
         && (!('photoBase64' in request.resource.data)
             || request.resource.data.photoBase64.size() < 350000);
 
+      // The organizer takedown marks. `approved` is what actually hides a
+      // profile, and it's pinned below either way — but leaving these writable
+      // would let an owner clear the record of a takedown and drop their
+      // profile back into the review queue looking like a new submission.
+      function takedownMarksUnchanged() {
+        return request.resource.data.get('hidden', false)
+            == resource.data.get('hidden', false)
+          && request.resource.data.get('deleted', false)
+            == resource.data.get('deleted', false);
+      }
+
       // Admins: full edit.
       // Email match: edit own profile; stamp userId to self; cannot change approval.
       allow update: if isAdmin()
         || (squadEmailMatches()
           && requestEmailMatchesAuth()
           && request.resource.data.approved == resource.data.approved
+          && takedownMarksUnchanged()
           && request.resource.data.userId == request.auth.uid
           && (!('photoBase64' in request.resource.data)
               || request.resource.data.photoBase64.size() < 350000));

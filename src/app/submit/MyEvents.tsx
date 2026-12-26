@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyNote } from "@/components/EmptyNote";
 import { EventEditModal } from "@/components/EventEditModal";
 import { Icons, PencilIcon } from "@/components/Icons";
+import { ShareInviteButton } from "@/components/ShareInviteButton";
 import { StatusPill } from "@/components/StatusPill";
 import { TagChips } from "@/components/TagChips";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,9 +36,12 @@ function EventRow({
             {event.title}
           </h3>
           <StatusPill status={event.status} />
-          {!event.approved && (
-            <span className="badge badge-amber">Awaiting approval</span>
-          )}
+          {!event.approved &&
+            (event.hidden ? (
+              <span className="badge badge-red">Removed by organizers</span>
+            ) : (
+              <span className="badge badge-amber">Awaiting approval</span>
+            ))}
           {taggedIn && (
             <span className="badge badge-blue">Tagged as host</span>
           )}
@@ -61,14 +65,17 @@ function EventRow({
         )}
       </div>
 
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
-        onClick={() => onEdit(event)}
-      >
-        <PencilIcon className="h-4 w-4" />
-        Edit
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <ShareInviteButton event={event} label="Invite" />
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onEdit(event)}
+        >
+          <PencilIcon className="h-4 w-4" />
+          Edit
+        </button>
+      </div>
     </article>
   );
 }
@@ -104,7 +111,13 @@ export function MyEvents({ groups }: { groups: AudienceGroup[] }) {
 
   const current = feed && feed.uid === user?.uid ? feed : null;
   const loading = !current;
-  const events = useMemo(() => current?.events ?? [], [current]);
+  // A soft-deleted event is still readable by the account that submitted it —
+  // the rules key that off `createdBy`, not `approved`. Nobody should be shown
+  // something an organizer deleted, its author included.
+  const events = useMemo(
+    () => (current?.events ?? []).filter((e) => !e.deleted),
+    [current],
+  );
   const error = current?.error ?? null;
 
   const labels = useMemo(() => groupNameMap(groups), [groups]);
