@@ -21,6 +21,11 @@ final class InviteModel {
     private(set) var phase: Phase = .idle
     private(set) var rsvps: [Rsvp] = []
     private(set) var eventId: String?
+    /// The answer being saved right now, so the screen can say so. In Messages,
+    /// closing the sheet before it's sent would lose it.
+    private(set) var saving: RsvpStatus?
+
+    private var rsvpLoads = 0
 
     private let client: FirestoreClient? = AppConfig.firebase.map(FirestoreClient.init(config:))
 
@@ -84,10 +89,16 @@ final class InviteModel {
 
     private func loadRsvps() async {
         guard let client, let id = eventId else { return }
-        let documents = (try? await client.run(
-            FirestoreQuery("rsvps").whereEqualTo("eventId", .string(id))
-        )) ?? []
-        guard id == eventId else { return }
+        rsvpLoads += 1
+        let load = rsvpLoads
+        // A failed load keeps the list that's already on screen, and an older one
+        // never replaces a newer one.
+        guard
+            let documents = try? await client.run(
+                FirestoreQuery("rsvps").whereEqualTo("eventId", .string(id))
+            ),
+            id == eventId, load == rsvpLoads
+        else { return }
         rsvps = documents.map(Rsvp.init(document:))
     }
 
@@ -97,18 +108,29 @@ final class InviteModel {
         guard let client, let id = eventId else {
             throw FirebaseError(message: "Open an invite first.")
         }
+        // Clearing an answer counts as working on that answer.
+        saving = status ?? rsvp(for: userId)?.status
+        defer { saving = nil }
+
         let documentId = "\(userId)_\(id)"
+        var saved: Rsvp?
         if let status {
-            try await client.merge("rsvps", documentId, fields: [
+            saved = try await client.merge("rsvps", documentId, fields: [
                 "eventId": .string(id),
                 "userId": .string(userId),
                 "name": .string(name),
                 "status": .string(status.rawValue),
                 "updatedAt": .timestamp(Date()),
-            ])
+            ]).map(Rsvp.init(document:))
         } else {
             try await client.delete("rsvps", documentId)
         }
+
+        guard id == eventId else { return }
+        // From the write itself, so a failed reload can't make a saved answer
+        // look unsaved.
+        rsvps.removeAll { $0.id == documentId }
+        if let saved { rsvps.append(saved) }
         await loadRsvps()
     }
 }

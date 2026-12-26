@@ -14,6 +14,7 @@ import {
   subscribeEvent,
   subscribeEventRsvps,
 } from "@/lib/firebase/data";
+import { saveJoinDraft, useJoinDraft } from "@/lib/joinDraft";
 import type { MeetupEvent, Rsvp, RsvpStatus } from "@/lib/types";
 import {
   accountDisplayName,
@@ -40,7 +41,7 @@ export function InviteClient({
   const [event, setEvent] = useState<MeetupEvent | null>(initialEvent);
   // "unknown" until the live read settles one way or the other.
   const [availability, setAvailability] = useState<
-    "unknown" | "ok" | "unavailable"
+    "unknown" | "offline" | "ok" | "unavailable"
   >(initialEvent ? "ok" : "unknown");
   const [rsvps, setRsvps] = useState<Rsvp[]>([]);
 
@@ -58,6 +59,8 @@ export function InviteClient({
         setEvent(null);
         setAvailability("unavailable");
       },
+      // Keep showing whatever we already have, such as the server's copy.
+      () => setAvailability((now) => (now === "unknown" ? "offline" : now)),
     );
   }, [eventId, configured, authLoading, user?.uid]);
 
@@ -71,6 +74,11 @@ export function InviteClient({
   if (!event) {
     return availability === "unknown" ? (
       <p className="text-muted">Opening your invite…</p>
+    ) : availability === "offline" ? (
+      <p className="text-muted">
+        Couldn&apos;t open the invite. Check your connection. It opens by itself
+        once you&apos;re back online.
+      </p>
     ) : (
       <div className="form-card max-w-xl">
         <h1 className="font-display text-2xl font-bold text-ink">
@@ -125,7 +133,7 @@ function Invite({ event, rsvps }: { event: MeetupEvent; rsvps: Rsvp[] }) {
         {event.title}
       </h1>
 
-      <div className="mt-5 space-y-2 text-[0.98rem] text-muted">
+      <div className="mt-5 space-y-2 text-[0.98rem] text-muted [&_svg]:shrink-0">
         <div className="flex items-center gap-2">
           {Icons.calendar} {formatDateLong(event.date)}
         </div>
@@ -159,7 +167,9 @@ function Invite({ event, rsvps }: { event: MeetupEvent; rsvps: Rsvp[] }) {
       )}
 
       <div className="mt-7 rounded-lg border border-border bg-surface-2/50 p-5">
-        {isPast ? (
+        {isCanceled ? (
+          <p className="text-sm text-muted">This event has been canceled.</p>
+        ) : isPast ? (
           <p className="text-sm text-muted">
             This one already happened.{" "}
             <Link href="/" className="font-semibold text-blue hover:underline">
@@ -167,8 +177,6 @@ function Invite({ event, rsvps }: { event: MeetupEvent; rsvps: Rsvp[] }) {
             </Link>
             .
           </p>
-        ) : isCanceled ? (
-          <p className="text-sm text-muted">This event has been canceled.</p>
         ) : user ? (
           <MemberRsvp event={event} rsvps={rsvps} />
         ) : (
@@ -284,7 +292,9 @@ function MemberRsvp({ event, rsvps }: { event: MeetupEvent; rsvps: Rsvp[] }) {
  */
 function QuickJoin({ event }: { event: MeetupEvent }) {
   const toast = useToast();
-  const [mode, setMode] = useState<"register" | "signin">("register");
+  const draft = useJoinDraft();
+  const [chosenMode, setMode] = useState<"register" | "signin" | null>(null);
+  const mode = chosenMode ?? (draft.hasAccount ? "signin" : "register");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -297,11 +307,14 @@ function QuickJoin({ event }: { event: MeetupEvent }) {
 
     setBusy(true);
     setError("");
+    // Saving the draft below would otherwise flip a new sign-up to "sign in".
+    setMode(mode);
     try {
       const account =
         mode === "register"
           ? await registerWithEmail(email, password, name)
           : await signInWithEmail(email, password);
+      saveJoinDraft({ email, ...(name && { name }), hasAccount: true });
       await setRsvp({
         eventId: event.id,
         userId: account.uid,
@@ -332,7 +345,17 @@ function QuickJoin({ event }: { event: MeetupEvent }) {
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)}>
+    <form
+      onSubmit={(e) => void onSubmit(e)}
+      onChange={(e) => {
+        const fd = new FormData(e.currentTarget);
+        const name = fd.get("name");
+        saveJoinDraft({
+          email: String(fd.get("email") || ""),
+          ...(name !== null && { name: String(name) }),
+        });
+      }}
+    >
       <div className="mb-1 text-sm font-semibold text-ink">
         {mode === "register" ? "Count yourself in" : "Sign in to RSVP"}
       </div>
@@ -353,6 +376,7 @@ function QuickJoin({ event }: { event: MeetupEvent }) {
             name="name"
             required
             autoComplete="name"
+            defaultValue={draft.name}
             placeholder="What should we call you?"
           />
         </div>
@@ -367,7 +391,8 @@ function QuickJoin({ event }: { event: MeetupEvent }) {
           name="email"
           type="email"
           required
-          autoComplete="email"
+          autoComplete={mode === "register" ? "email" : "username"}
+          defaultValue={draft.email}
         />
       </div>
       <div className="form-row">

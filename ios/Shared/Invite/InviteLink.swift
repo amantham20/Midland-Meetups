@@ -15,6 +15,9 @@ enum InviteLink {
         return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }()
 
+    /// False until `INVITE_DOMAIN` is set to the real site: links would go nowhere.
+    static var isConfigured: Bool { !domain.isEmpty && !domain.hasSuffix(".example") }
+
     static func url(forEventId id: String) -> URL? {
         guard !domain.isEmpty, !id.isEmpty else { return nil }
         var components = URLComponents()

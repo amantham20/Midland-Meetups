@@ -25,6 +25,7 @@ Progressive Web App rewrite of the Midland Meetups bulletin board.
 | Sign-in | Firebase Auth — Email/Password |
 | Report content or a user | Firestore `reports` — a Report action on every event, story and profile, plus `/report` (web) and More → Report (iOS) |
 | Invite links | `/invite/<eventId>` — one per event, shared from the event, `/submit` or the iOS app. Opens the **App Clip** on an iPhone, the app if it's installed, and this web page on Android/desktop; a guest signs up and RSVPs in one form (§11) |
+| iMessage app | Pick an event inside a conversation and send it as a card people RSVP to without leaving Messages, or as an invite link (§11) |
 | Admin queue | `/admin` — approve/reject + edit any event end to end, and work the report queue (bootstrap UID and/or admin claim) |
 | PWA install | Web App Manifest + service worker via next-pwa |
 | Event reminders | FCM tokens + Next.js `/api/cron/reminders` (Vercel Cron or any external cron) |
@@ -260,11 +261,13 @@ shares no code with the Next.js app; the domain types, audience rules, and date
 helpers are ported to Swift, and the design tokens from `globals.css` are ported to
 `ios/Shared/Design/Theme.swift`.
 
-The project has two targets: **MidlandMeetups** (the app) and **MidlandMeetupsClip**
-(the App Clip that invite links open — §11). `ios/Shared/` is compiled into both —
-networking, models, session, theme; `ios/MidlandMeetups/` and
-`ios/MidlandMeetupsClip/` are each target's own screens. Keep `Shared/` lean:
-everything in it counts against the App Clip's size limit.
+The project has three targets: **MidlandMeetups** (the app), **MidlandMeetupsClip**
+(the App Clip that invite links open) and **MidlandMeetupsMessages** (the iMessage
+app) — see §11 for the last two. `ios/Shared/` is compiled into all three —
+networking, models, session, theme, the invite and RSVP views; `ios/MidlandMeetups/`,
+`ios/MidlandMeetupsClip/` and `ios/MidlandMeetupsMessages/` are each target's own
+screens. Keep `Shared/` lean: everything in it counts against the App Clip's size
+limit.
 
 **Why REST instead of the Firebase iOS SDK.** That SDK needs a
 `GoogleService-Info.plist` from an *iOS* app registered in the Firebase console;
@@ -321,7 +324,7 @@ pull-to-refresh.
 
 ---
 
-## 11. Invite links & the App Clip
+## 11. Invite links, the App Clip & iMessage
 
 Every event has one invite link: `https://<your-site>/invite/<eventId>`. The
 **Invite people** button (event dialog, `/submit`, and the iOS event screen) puts
@@ -343,22 +346,58 @@ moment an organizer approves it. An invite link is also the one way to see an
 audience-tagged event without being in the group — being sent the link is the
 invitation.
 
+### What the RSVP form remembers
+
+- **Sign-in:** once someone has joined, later invites are one tap.
+- **Name and email:** saved on the device as they're typed, on iOS and the web, and
+  kept after signing out. Deleting the account in the iOS app clears them there.
+- **Password:** never saved by us. iOS and the browser offer to save and fill it. The
+  `webcredentials` entries in the association file and entitlements let one saved
+  password work on the site, in the app and in the App Clip.
+
+### Sending invites from iMessage
+
+The app brings an iMessage app with it. In any conversation, tap **+** →
+**Midland Meetups**, pick an event, and send it one of two ways:
+
+| Button | What it sends | Who it's for |
+|---|---|---|
+| **Send card** | An interactive card. Tapping it opens the event inside Messages, with the RSVP buttons. | People who have the app. On an iPhone without it, tapping offers the App Store; a Mac opens the web page; a green-bubble chat gets a picture and the link. |
+| **Send link** | The ordinary invite link. | Everyone: the App Clip on an iPhone, the web page on Android and desktop. |
+
+Once someone has RSVPed from a card, **Tell the chat** puts an updated card ("Sam is
+going") in the input field. The RSVP itself is saved either way. Nothing is ever sent
+until the person presses send.
+
+An RCS or SMS chat, which includes any group with one Android member, can't show
+interactive cards to anyone in it. Use **Send link** there.
+
+The list holds every upcoming event that person can see, under the same audience
+rules as Happenings. **Send link** stays hidden until `INVITE_DOMAIN` is set, because
+the link would go nowhere.
+
+The app and the iMessage app share one sign-in, through the keychain access group
+`com.midlandmeetups.shared` in both entitlements files. A session from before the
+iMessage app existed moves into that group the first time the updated app is opened,
+so until then a member looks signed out in Messages.
+
 ### One-time setup
 
 None of this works until the site and the app are told about each other.
 
 1. **Set the domain.** In Xcode: project → Build Settings → `INVITE_DOMAIN` →
    your production host, no scheme (e.g. `meetups.example.com`). It's defined once
-   at the project level and feeds both targets' associated domains and the links
-   the app shares. It ships as the placeholder `midlandmeetups.example`.
+   at the project level and feeds the associated domains and every link the app, the
+   clip and the iMessage app share. It is set to `midland-meetups.vercel.app`; change it if the site moves.
 2. **Deploy the web app** to that domain. Check that
    `https://<domain>/.well-known/apple-app-site-association` returns JSON listing
    `6X7Z8YT87M.com.midlandmeetups.app.Clip`. (If you fork under another team or
    bundle id, set `APPLE_TEAM_ID` / `IOS_BUNDLE_ID` on the host.)
-3. **Register the App Clip.** Opening the project with automatic signing creates
-   the `com.midlandmeetups.app.Clip` identifier and enables Associated Domains on
-   both identifiers. Archive the **MidlandMeetups** scheme — the clip is embedded
-   in it — and upload.
+3. **Register the App Clip and the iMessage app.** Opening the project with
+   automatic signing creates the `com.midlandmeetups.app.Clip` and
+   `com.midlandmeetups.app.Messages` identifiers and enables Associated Domains
+   where it's needed. Archive the **MidlandMeetups** scheme — both are embedded in
+   it — and upload.
 4. **App Store Connect** → your app version → **App Clip**: add the header image
    (1800×1200), subtitle and action ("Open"). That's the *default App Clip
    experience*, and it's what Messages and Safari show for invite links. An

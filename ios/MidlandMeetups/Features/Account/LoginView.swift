@@ -54,8 +54,8 @@ struct LoginView: View {
                     }
 
                     LabeledField(label: "Email") {
-                        TextField("you@example.com", text: $email)
-                            .textContentType(.emailAddress)
+                        TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
+                            .textContentType(mode == .register ? .emailAddress : .username)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -96,6 +96,7 @@ struct LoginView: View {
                     }
                 }
                 .cardSurface()
+                .remembersJoinDraft(name: $displayName, email: $email, hasAccount: nil)
             }
         }
         .navigationTitle("Sign in")

@@ -40,7 +40,7 @@ struct RootView: View {
             InviteLandingView(eventId: invited.id)
         }
         .task {
-            await session.restore()
+            session.restore()
             await data.refreshFeed(signedIn: session.isSignedIn)
         }
         .onChange(of: session.isSignedIn) { _, signedIn in
@@ -50,7 +50,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, !session.isRestoring else { return }
-            session.touchActivity()
+            session.restore()
             Task { await data.refreshFeed(signedIn: session.isSignedIn) }
         }
     }

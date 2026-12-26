@@ -6,6 +6,11 @@
 	<array>
 		<string>applinks:$(INVITE_DOMAIN)</string>
 		<string>appclips:$(INVITE_DOMAIN)</string>
+		<string>webcredentials:$(INVITE_DOMAIN)</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.midlandmeetups.shared</string>
 	</array>
 </dict>
 </plist>

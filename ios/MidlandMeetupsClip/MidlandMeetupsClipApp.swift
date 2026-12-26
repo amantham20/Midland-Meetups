@@ -14,7 +14,7 @@ struct MidlandMeetupsClipApp: App {
                 .environment(session)
                 .environment(invite)
                 .tint(Theme.blue)
-                .task { await session.restore() }
+                .task { session.restore() }
                 // The invite link that launched the clip arrives as a web
                 // browsing activity. In Xcode, set the `_XCAppClipURL`
                 // environment variable on the scheme to simulate one.

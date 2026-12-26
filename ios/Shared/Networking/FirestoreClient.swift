@@ -23,21 +23,21 @@ final class TokenBroker: @unchecked Sendable {
     static let shared = TokenBroker()
 
     private let lock = NSLock()
-    private var _provider: (() async -> String?)?
+    private var _provider: (() async throws -> String?)?
 
-    func setProvider(_ provider: @escaping () async -> String?) {
+    func setProvider(_ provider: @escaping () async throws -> String?) {
         lock.lock()
         _provider = provider
         lock.unlock()
     }
 
-    func currentToken() async -> String? {
-        await snapshotProvider()?()
+    func currentToken() async throws -> String? {
+        try await snapshotProvider()?()
     }
 
     /// Reads the provider synchronously — holding a lock across an `await` is
     /// unsupported, so the closure is copied out before it is called.
-    private func snapshotProvider() -> (() async -> String?)? {
+    private func snapshotProvider() -> (() async throws -> String?)? {
         lock.lock()
         defer { lock.unlock() }
         return _provider
@@ -251,7 +251,7 @@ struct FirestoreClient {
         }
         // No token → the request is evaluated as `request.auth == null`, which is
         // exactly how the web client reads the public (approved) collections.
-        if let token = await TokenBroker.shared.currentToken() {
+        if let token = try await TokenBroker.shared.currentToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 

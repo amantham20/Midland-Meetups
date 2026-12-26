@@ -53,7 +53,7 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "_XCAppClipURL"
-            value = "https://midlandmeetups.example/invite/REPLACE_WITH_EVENT_ID"
+            value = "https://midland-meetups.vercel.app/invite/REPLACE_WITH_EVENT_ID"
             isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>

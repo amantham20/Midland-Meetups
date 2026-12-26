@@ -5,6 +5,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>appclips:$(INVITE_DOMAIN)</string>
+		<string>webcredentials:$(INVITE_DOMAIN)</string>
 	</array>
 	<key>com.apple.developer.on-demand-install-capable</key>
 	<true/>
